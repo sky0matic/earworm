@@ -118,16 +118,17 @@ ol{padding-left:20px;margin:6px 0}
 .disc.reveal img{opacity:1;transform:none}
 .disc.reveal .lbl{display:none}
 @keyframes spin{to{transform:rotate(360deg)}}
-.info{flex:1;display:flex;flex-direction:column;gap:4px}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .qnum{font-weight:800;font-size:14px;opacity:.85}
 .q{font-size:clamp(22px,min(5.5vw,4.6vh),48px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.slot{display:grid}
+.slot{display:grid;min-width:0}
+.slot>*{min-width:0}
 .slot>*{grid-area:1/1}
 .slot>.off{visibility:hidden}
 .live{display:flex;flex-direction:column;white-space:nowrap;overflow:hidden}
 .live b{font-family:var(--disp);font-size:clamp(26px,4.4vh,44px);font-variant-numeric:tabular-nums;flex:none}
 #listenT{overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;height:1.45em}
-.rev .fb{font-family:var(--disp);font-size:clamp(28px,5vh,52px);line-height:1;height:1em;white-space:nowrap;animation:cpop .5s cubic-bezier(.2,1.6,.4,1) both}
+.rev .fb{font-family:var(--disp);font-size:clamp(28px,5vh,52px);line-height:1;height:1em;white-space:nowrap;overflow:hidden;animation:cpop .5s cubic-bezier(.2,1.6,.4,1) both}
 .rev .rt{font-family:var(--disp);font-size:clamp(16px,2.6vh,24px);line-height:1.1;height:2.2em;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rev .ra{font-weight:600;font-size:14px;line-height:1.45;height:1.45em;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 .gbtns{margin-top:6px;flex-wrap:nowrap;min-height:50px}
@@ -161,8 +162,8 @@ ol{padding-left:20px;margin:6px 0}
 .story.in>*{opacity:1;transform:none}
 .story.in>*:nth-child(2){transition-delay:.12s}.story.in>*:nth-child(3){transition-delay:.24s}.story.in>*:nth-child(4){transition-delay:.36s}.story.in>*:nth-child(5){transition-delay:.48s}
 .story .kicker{font-weight:800;font-size:clamp(17px,2.8vh,24px)}
-.story .huge{font-family:var(--disp);font-weight:900;font-size:clamp(72px,min(22vw,18vh),200px);line-height:.85}
-.story .big{font-family:var(--disp);font-weight:900;font-size:clamp(28px,min(7vw,6vh),60px);line-height:.95}
+.story .huge{font-family:var(--disp);font-weight:900;white-space:nowrap;max-width:100%;font-size:clamp(72px,min(22vw,18vh),200px);line-height:.85}
+.story .big{font-family:var(--disp);font-weight:900;overflow-wrap:anywhere;font-size:clamp(28px,min(7vw,6vh),60px);line-height:.95}
 .story .deco{position:absolute;right:-60px;bottom:-60px;width:240px;height:240px;border-radius:50%;background:var(--t);opacity:.14!important;transform:none!important;pointer-events:none}
 .story img.cov{width:min(240px,55vw,30vh);aspect-ratio:1;border-radius:18px;object-fit:cover;border:3px solid var(--t);box-shadow:var(--sh)}
 .story input{color:#14142b}
@@ -868,7 +869,7 @@ function goNext() { clearTimeout(G.autoT); if ($('#game').hidden) return; audio.
 function skip(msg) {
   G.res.push({ q: G.cur.q, pts: 0, ok: false, skipped: true, ms: 0 });
   setRev(true); $('#replay').hidden = true;
-  $('#fb').textContent = 'Skipped'; $('#rTitle').textContent = msg; $('#rArtist').textContent = '';
+  $('#fb').textContent = 'Skipped'; fitText($('#fb')); $('#rTitle').textContent = msg; $('#rArtist').textContent = '';
   autoNext(2000);
 }
 function playClip() {
@@ -918,7 +919,7 @@ function answer(i) {
     setTimeout(rev, 2500);   // never hold the game up for a slow cover
   }
   setRev(true); $('#replay').hidden = true; $('#tapPlay').hidden = true;
-  $('#fb').textContent = ok ? `+${pts}` : (i < 0 ? "Time's up" : 'Nope');
+  $('#fb').textContent = ok ? `+${pts}` : (i < 0 ? "Time's up" : 'Nope'); fitText($('#fb'));
   $('#rTitle').textContent = t.title;
   $('#rArtist').textContent = `${t.artist} · ${t.album}`;
   if (ok) burst(btns[c.q.answer]);
@@ -927,7 +928,16 @@ function answer(i) {
 }
 
 /* ---------- results: tap-through stories ---------- */
+// Shrink a one-line text until it fits its box (long feedback words, big scores on narrow screens)
+function fitText(el, text) {
+  const keep = el.textContent; if (text != null) el.textContent = text;
+  el.style.fontSize = ''; let s = parseFloat(getComputedStyle(el).fontSize);
+  const room = () => Math.min(el.clientWidth || 1e9, el.parentElement?.clientWidth || 1e9);
+  while (s > 12 && el.scrollWidth > room() + 1) { s = Math.max(12, s * .92); el.style.fontSize = s + 'px'; }
+  if (text != null) el.textContent = keep;
+}
 function countUp(el, to) {
+  fitText(el, String(to));
   if (reduced) { el.textContent = to; return; }
   const t0 = performance.now(), d = 1400; let n = 0, last = 0;
   const step = now => {
@@ -1174,6 +1184,10 @@ document.addEventListener('keydown', e => {
 });
 ['sRounds', 'sWin', 'sType', 'sName'].forEach(id => { const el = $('#' + id), v = ls.get('eq_' + id, null); if (v != null) el.value = v; if (!el.value && el.tagName === 'SELECT') el.selectedIndex = 1; el.addEventListener('change', e => ls.set('eq_' + id, e.target.value)); });
 $('#artists').value = ls.get('eq_guest', '') || '';
+window.addEventListener('resize', () => {
+  if (!$('#game').hidden && $('#fb').textContent) fitText($('#fb'));
+  document.querySelectorAll('.story .huge').forEach(h => fitText(h, h.dataset.count || null));
+});
 window.addEventListener('hashchange', () => { if (location.hash.startsWith('#w') && $('#game').hidden) openShared(location.hash); });
 
 (async () => {
