@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Earworm — the music quiz from your own listening</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0c0a14;--panel:#17132a;--line:#2b2546;--ink:#f3f0ff;--dim:#a49dc4;--acc:#1ed760;--hot:#ff4f8b;--warn:#ffb020}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#3a1d63 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#0f4d35 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh}
+main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
+h1,h2,.big{font-family:"Archivo Black",Inter,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(40px,8vw,72px);letter-spacing:-1px}
+h1 span{color:var(--acc)}
+h2{font-size:clamp(24px,4vw,34px);margin-bottom:12px}
+p{margin:.4em 0}
+a{color:var(--acc)}
+.dim{color:var(--dim)}.small{font-size:13px}
+.card{background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;backdrop-filter:blur(6px)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+input,select,textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:#0e0b1c;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:64px;resize:vertical}
+button{font:600 16px Inter,sans-serif;border:0;border-radius:999px;padding:12px 22px;cursor:pointer;background:var(--acc);color:#04140a;min-height:44px;transition:transform .08s,filter .15s}
+button:hover{filter:brightness(1.1)}button:active{transform:scale(.97)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.hot{background:var(--hot);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+code{background:#0e0b1c;padding:2px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+details summary{cursor:pointer;color:var(--dim)}
+ol{padding-left:20px}
+.hero{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;margin:12px 0 8px}
+.eq{display:flex;gap:6px;align-items:flex-end;height:90px}
+.eq i{display:block;width:14px;border-radius:4px;background:linear-gradient(var(--hot),var(--acc));animation:eq 1s ease-in-out infinite alternate}
+.eq i:nth-child(2){animation-delay:-.3s}.eq i:nth-child(3){animation-delay:-.6s}.eq i:nth-child(4){animation-delay:-.15s}.eq i:nth-child(5){animation-delay:-.45s}
+.eq.off i{animation-play-state:paused;opacity:.4}
+@keyframes eq{from{height:15%}to{height:100%}}
+.status{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#2b2546;color:var(--dim)}
+.pill.k{background:#123d27;color:#7ff0a9}.pill.a{background:#3d2a12;color:#ffc86b}.pill.d{background:#3d1228;color:#ff9cc0}
+/* game */
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.score{font-family:"Archivo Black";font-size:28px}
+.bar{height:10px;background:#0e0b1c;border-radius:99px;overflow:hidden;margin:14px 0}
+.bar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--hot),var(--warn),var(--acc));transform-origin:left;transition:none}
+.stage{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin:8px 0 18px}
+.disc{width:120px;height:120px;border-radius:50%;background:repeating-radial-gradient(circle,#1a1530 0 3px,#221c3c 3px 5px);display:grid;place-items:center;position:relative;overflow:hidden;box-shadow:0 0 0 4px #2b2546}
+.disc img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;opacity:0;transition:opacity .4s}
+.disc.reveal img{opacity:1}
+.disc::after{content:"";width:22px;height:22px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 6px var(--acc);position:relative;z-index:1}
+.disc.reveal::after{display:none}
+.disc.spin{animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.q{font-family:"Archivo Black";font-size:clamp(22px,4vw,32px)}
+.live{font-size:14px;color:var(--dim)}.live b{color:var(--acc);font-size:20px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
+.opt{background:#1d1836;color:var(--ink);border:2px solid var(--line);border-radius:14px;text-align:left;padding:14px 16px;font-weight:600;display:flex;gap:12px;align-items:center;min-height:64px}
+.opt kbd{font:600 12px Inter;background:#0e0b1c;border-radius:6px;padding:2px 7px;color:var(--dim)}
+.opt.good{border-color:var(--acc);background:#123d27}
+.opt.bad{border-color:var(--hot);background:#3d1228}
+.reveal-box{margin-top:16px}
+.feedback{font-family:"Archivo Black";font-size:26px}
+.feedback.good{color:var(--acc)}.feedback.bad{color:var(--hot)}
+/* results */
+.total{font-family:"Archivo Black";font-size:clamp(48px,10vw,88px);color:var(--acc);line-height:1}
+.recap{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.recap li{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;background:#1d1836;border-radius:12px;padding:8px}
+.recap img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:#2b2546}
+.recap img[src=""]{visibility:hidden}
+.recap .pts{font-weight:800;text-align:right}
+.recap .pts.z{color:var(--hot)}
+.challenge{border-color:var(--hot);background:#2a1230}
+.progress{height:6px;background:#0e0b1c;border-radius:99px;overflow:hidden;margin-top:12px}
+.progress b{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#f3f0ff;color:#0c0a14;padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw}
+#toast.on{opacity:1}
+.err{color:#ff9cc0}
+@media(max-width:560px){.hero{grid-template-columns:1fr}.eq{height:50px}.stage{grid-template-columns:1fr;justify-items:center;text-align:center}}
+@media(prefers-reduced-motion:reduce){.eq i,.disc.spin{animation:none}}
+</style>
+</head>
+<body>
+<main>
+
+<!-- HOME -->
+<section id="home" class="screen">
+  <div class="hero">
+    <div>
+      <h1>Ear<span>worm</span></h1>
+      <p class="dim">Short clips from your own listening, mixed with songs you might like. Name the song, the artist or the album. Answer faster to score more.</p>
+    </div>
+    <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="card" id="spCard">
+    <h2>Your Spotify</h2>
+    <div id="spConnected" hidden>
+      <div class="status"><span class="pill k">Connected</span><span id="spWho"></span></div>
+      <p class="dim small" id="spStats"></p>
+      <div class="row" style="margin-top:12px">
+        <button id="playSp">Play my quiz</button>
+        <button class="ghost" id="refreshSp">Refresh my data</button>
+        <button class="ghost" id="logoutSp">Disconnect</button>
+      </div>
+    </div>
+    <div id="spLogin">
+      <label for="cid">Spotify Client ID</label>
+      <div class="row"><input id="cid" placeholder="Paste your app's Client ID" autocomplete="off" style="flex:1 1 260px"><button id="loginSp">Connect Spotify</button></div>
+      <details style="margin-top:10px"><summary>How to get a Client ID (2 minutes, free)</summary>
+        <ol class="small">
+          <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and click <b>Create app</b>.</li>
+          <li>Add this exact Redirect URI: <code id="redir"></code></li>
+          <li>Tick <b>Web API</b>, save, then copy the <b>Client ID</b> here.</li>
+          <li>Apps start in development mode: only accounts added under <b>User Management</b> can log in. Friends you send a quiz link to don't need Spotify at all.</li>
+        </ol>
+        <p class="small dim">Your login stays in this browser. Nothing is sent anywhere except Spotify (your history) and Deezer's public API (audio previews).</p>
+      </details>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>No Spotify? Pick artists</h2>
+    <label for="artists">Artists you like, comma separated (leave empty for today's charts)</label>
+    <textarea id="artists" placeholder="Daft Punk, Billie Eilish, Arctic Monkeys"></textarea>
+    <div class="row" style="margin-top:10px"><button id="playGuest" class="ghost">Play with these artists</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="grid2">
+      <div><label for="sRounds">Rounds</label><select id="sRounds"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
+      <div><label for="sClip">Clip length</label><select id="sClip"><option value="2">2 s, brutal</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s, relaxed</option></select></div>
+      <div><label for="sType">Questions</label><select id="sType"><option value="mix" selected>Mixed</option><option value="title">Song title</option><option value="artist">Artist</option><option value="album">Album</option></select></div>
+      <div><label for="sMix">Song mix</label><select id="sMix"><option value="mine">Mostly my songs</option><option value="bal" selected>Balanced</option><option value="explore">Explorer</option></select></div>
+      <div><label for="sName">Your nickname (shown to friends)</label><input id="sName" maxlength="20" placeholder="optional"></div>
+    </div>
+  </div>
+  <p class="small dim">Song mix: <span class="pill k">Yours</span> songs from your history · <span class="pill a">Deep cut</span> other songs by artists you play · <span class="pill d">Discovery</span> artists related to yours.</p>
+</section>
+
+<!-- LOADING -->
+<section id="loading" class="screen" hidden>
+  <div class="card">
+    <h2 id="loadTitle">Building your quiz…</h2>
+    <p class="dim" id="loadMsg">Starting</p>
+    <div class="progress"><b id="loadBar"></b></div>
+    <p class="err" id="loadErr"></p>
+    <button class="ghost" id="loadBack" hidden>Back</button>
+  </div>
+</section>
+
+<!-- READY (shared link) -->
+<section id="ready" class="screen" hidden>
+  <div class="hero">
+    <div><h1>Ear<span>worm</span></h1><p class="dim" id="readyInfo"></p></div>
+    <div class="eq off" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="card challenge" id="chalBox" hidden><h2 id="chalText"></h2><p class="dim">Same songs, same questions, same clips. Faster answers score more.</p></div>
+  <div class="row"><button id="startBtn">Start the quiz</button><button class="ghost" id="homeBtn">Make my own</button></div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="screen" hidden>
+  <div class="top">
+    <span class="pill" id="qNum"></span>
+    <span class="pill" id="qCat"></span>
+    <span class="score" id="score">0</span>
+  </div>
+  <div class="bar"><b id="timer"></b></div>
+  <div class="stage">
+    <div class="disc" id="disc"><img id="cover" alt=""></div>
+    <div>
+      <div class="q" id="qText"></div>
+      <div class="live" id="live"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost" id="replay">↺ Replay clip <span class="small dim">(space)</span></button>
+        <button class="hot" id="tapPlay" hidden>▶ Tap to play</button>
+      </div>
+    </div>
+  </div>
+  <div class="opts" id="opts"></div>
+  <div class="reveal-box" id="revealBox" hidden>
+    <div class="feedback" id="fb"></div>
+    <p id="revealText"></p>
+    <div class="row"><button id="nextBtn">Next <span class="small">(enter)</span></button></div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="results" class="screen" hidden>
+  <p class="dim">Final score</p>
+  <div class="total" id="rTotal">0</div>
+  <p id="rLine"></p>
+  <div class="card challenge" id="rChal" hidden></div>
+  <div class="row" style="margin:16px 0">
+    <button id="shareBtn">Copy challenge link</button>
+    <button class="ghost" id="replayQuiz">Replay this quiz</button>
+    <button class="ghost" id="newQuiz">New quiz</button>
+    <button class="ghost" id="rHome">Home</button>
+  </div>
+  <input id="shareUrl" readonly aria-label="Challenge link">
+  <h2 style="margin-top:24px">The songs</h2>
+  <ul class="recap" id="recap"></ul>
+</section>
+
+<div id="toast" role="status"></div>
+</main>
+
+<script>
+{
+/* ---------- utilities ---------- */
+const $ = s => document.querySelector(s);
+const ls = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const show = id => { document.querySelectorAll('.screen').forEach(e => e.hidden = e.id !== id); scrollTo(0,0); };
+const toast = msg => { const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('on'),2600); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const shuffle = (arr, r) => { const a = arr.slice(); for (let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]} return a; };
+const weightedShuffle = (arr, w, r) => arr.map(x => [Math.pow(r(), 1/Math.max(w(x),0.01)), x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/ - .*$/,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim();
+const cleanTitle = s => { const c=(s||'').replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mix|live|mono|stereo|deluxe|anniversary|bonus|from )[^\)\]]*[\)\]]/ig,'').replace(/\s+-\s+.*(remaster|version|edit|mix|live|mono|stereo).*$/i,'').trim(); return c || s || ''; };
+const newSeed = () => (crypto.getRandomValues(new Uint32Array(1))[0] >>> 0) || 1;
+
+/* ---------- Deezer (public JSONP API: previews + metadata, no login) ---------- */
+let jsonpN = 0;
+const realJsonp = path => new Promise((res, rej) => {
+  const cb = '__dz' + Date.now().toString(36) + (jsonpN++);
+  const s = document.createElement('script');
+  const done = () => { delete window[cb]; s.remove(); clearTimeout(t); };
+  const t = setTimeout(() => { done(); rej(new Error('Deezer timeout')); }, 12000);
+  window[cb] = d => { done(); res(d); };
+  s.onerror = () => { done(); rej(new Error('Deezer unreachable')); };
+  s.src = 'https://api.deezer.com' + path + (path.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + cb;
+  document.head.appendChild(s);
+});
+const jsonp = window.__jsonp || realJsonp;
+const DZ = { q: [], busy: 0, last: 0, timer: 0, done: 0, total: 0 };
+function dz(path) {
+  DZ.total++;
+  return new Promise((res, rej) => { DZ.q.push({ path, res, rej, tries: 0 }); pump(); });
+}
+function pump() {
+  if (DZ.timer || DZ.busy >= 6 || !DZ.q.length) return;
+  const wait = DZ.last + 110 - Date.now();
+  if (wait > 0) { DZ.timer = setTimeout(() => { DZ.timer = 0; pump(); }, wait); return; }
+  DZ.last = Date.now();
+  const job = DZ.q.shift(); DZ.busy++;
+  jsonp(job.path).then(async d => {
+    if (d && d.error) {
+      if (d.error.code === 4 && job.tries++ < 3) { await sleep(1500); DZ.q.push(job); return; } // quota
+      throw new Error(d.error.message || 'Deezer error');
+    }
+    DZ.done++; job.res(d);
+  }).catch(e => { DZ.done++; job.rej(e); }).finally(() => { DZ.busy--; pump(); });
+  pump();
+}
+const toT = (d, cat) => d && d.id ? ({
+  id: d.id, title: cleanTitle(d.title_short || d.title), artist: d.artist?.name || '', album: cleanTitle(d.album?.title || ''),
+  cover: d.album?.cover_medium || d.album?.cover || '', preview: d.preview || '', cat
+}) : null;
+const playable = d => d && d.id && d.preview && d.readable !== false;
+
+/* ---------- Spotify (PKCE, all in the browser) ---------- */
+const REDIRECT = location.origin + location.pathname;
+const SCOPES = 'user-top-read user-read-recently-played user-library-read';
+const randStr = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[x % 62]).join('');
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+
+async function spLogin() {
+  const cid = $('#cid').value.trim();
+  if (!cid) return toast('Paste your Spotify Client ID first');
+  if (!crypto.subtle) return toast('Open this page over https or http://127.0.0.1 to log in');
+  ls.set('eq_cid', cid);
+  const v = randStr(64), st = randStr(16);
+  ls.set('eq_ver', v); ls.set('eq_state', st);
+  const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ client_id: cid, response_type: 'code', redirect_uri: REDIRECT, code_challenge_method: 'S256', code_challenge: ch, scope: SCOPES, state: st });
+}
+async function tokenReq(body) {
+  const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.error || 'token error');
+  const prev = ls.get('eq_tok', {}) || {};
+  ls.set('eq_tok', { access: j.access_token, refresh: j.refresh_token || prev.refresh, exp: Date.now() + j.expires_in * 1000 });
+}
+async function spHandleRedirect() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('code') && !p.has('error')) return;
+  history.replaceState(null, '', location.pathname);
+  if (p.get('error')) return toast('Spotify login cancelled');
+  if (p.get('state') !== ls.get('eq_state')) return toast('Login state mismatch, try again');
+  try {
+    await tokenReq({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT, client_id: ls.get('eq_cid'), code_verifier: ls.get('eq_ver') });
+    ls.del('eq_profile');
+    toast('Spotify connected');
+  } catch (e) { toast('Login failed: ' + e.message); }
+}
+async function spToken() {
+  const t = ls.get('eq_tok', null);
+  if (!t) return null;
+  if (Date.now() > t.exp - 60000) {
+    if (!t.refresh) { ls.del('eq_tok'); return null; }
+    try { await tokenReq({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: ls.get('eq_cid') }); }
+    catch { ls.del('eq_tok'); return null; }
+    return ls.get('eq_tok').access;
+  }
+  return t.access;
+}
+async function sp(path, tries = 0) {
+  const tok = await spToken();
+  if (!tok) throw new Error('Not connected to Spotify');
+  const r = await fetch('https://api.spotify.com/v1' + path, { headers: { Authorization: 'Bearer ' + tok } });
+  if (r.status === 429 && tries < 3) { await sleep((+r.headers.get('Retry-After') || 2) * 1000); return sp(path, tries + 1); }
+  if (r.status === 401) { ls.del('eq_tok'); throw new Error('Spotify session expired, connect again'); }
+  if (r.status === 403) throw new Error('Spotify refused (403). In development mode, add your account under User Management in the Spotify dashboard.');
+  if (!r.ok) throw new Error('Spotify error ' + r.status);
+  return r.json();
+}
+async function loadSpotifyProfile(force) {
+  const cached = ls.get('eq_profile', null);
+  if (cached && !force && Date.now() - cached.at < 6 * 3600e3) return cached;
+  let firstErr = null;
+  const get = p => sp(p).catch(e => { firstErr = firstErr || e; return null; });
+  const [me, s, m, l, rec, saved, ta, tal] = await Promise.all([
+    get('/me'), get('/me/top/tracks?time_range=short_term&limit=50'), get('/me/top/tracks?time_range=medium_term&limit=50'),
+    get('/me/top/tracks?time_range=long_term&limit=50'), get('/me/player/recently-played?limit=50'), get('/me/tracks?limit=50'),
+    get('/me/top/artists?time_range=medium_term&limit=30'), get('/me/top/artists?time_range=long_term&limit=30')
+  ]);
+  const known = new Map(), artists = new Map();
+  const addArtist = (name, w) => { if (name) artists.set(name, (artists.get(name) || 0) + w); };
+  const add = (t, w) => {
+    if (!t || !t.id || t.type === 'episode') return;
+    const k = norm(t.name) + '|' + norm(t.artists?.[0]?.name);
+    const e = known.get(k) || { isrc: t.external_ids?.isrc || '', title: t.name, artist: t.artists?.[0]?.name || '', w: 0 };
+    e.w += w; known.set(k, e); addArtist(e.artist, w * 0.5);
+  };
+  s?.items?.forEach(t => add(t, 4)); m?.items?.forEach(t => add(t, 3)); l?.items?.forEach(t => add(t, 2));
+  rec?.items?.forEach(i => add(i.track, 1.5)); saved?.items?.forEach(i => add(i.track, 1.5));
+  ta?.items?.forEach((a, i) => addArtist(a.name, 30 - i)); tal?.items?.forEach((a, i) => addArtist(a.name, 20 - i * 0.6));
+  if (!known.size && !artists.size) throw firstErr || new Error('No listening data found on this Spotify account yet');
+  const prof = { at: Date.now(), name: me?.display_name || '', known: [...known.values()], artists: [...artists.entries()].sort((a, b) => b[1] - a[1]).map(([n, w]) => ({ n, w })) };
+  ls.set('eq_profile', prof);
+  return prof;
+}
+
+/* ---------- building a quiz ---------- */
+const MIX = { mine: { k: .8, a: .1, d: .1 }, bal: { k: .5, a: .25, d: .25 }, explore: { k: .2, a: .3, d: .5 } };
+const settings = () => ({ rounds: +$('#sRounds').value, clip: +$('#sClip').value, types: $('#sType').value, mix: $('#sMix').value, name: $('#sName').value.trim().slice(0, 20) });
+
+function setLoad(msg, frac) { $('#loadMsg').textContent = msg; if (frac != null) $('#loadBar').style.width = Math.round(frac * 100) + '%'; }
+function trackProgress(lo, hi) {
+  const start = DZ.done, tot0 = DZ.total;
+  const h = setInterval(() => { const tot = DZ.total - tot0, d = DZ.done - start; if (tot) $('#loadBar').style.width = Math.round((lo + (hi - lo) * d / tot) * 100) + '%'; }, 150);
+  return () => clearInterval(h);
+}
+
+async function buildPool(profile, opt, seed) {
+  const r = mulberry32(seed), n = opt.rounds;
+  const knownKeys = new Set(profile.known.map(k => norm(k.title) + '|' + norm(k.artist)));
+  const myArtists = new Set(profile.artists.map(a => norm(a.n)));
+  const mix = MIX[opt.mix] || MIX.bal;
+  const want = { k: profile.known.length ? Math.round(n * mix.k) : 0, d: Math.round(n * mix.d) };
+  want.a = Math.max(0, n - want.k - want.d);
+  if (!profile.known.length) { want.a = Math.ceil(n * .5); want.d = n - want.a; }
+
+  // 1) artists you play -> Deezer artist + their top tracks
+  setLoad('Finding your artists…', .05);
+  let stop = trackProgress(.05, .4);
+  const pickArtists = weightedShuffle(profile.artists.slice(0, 30), a => a.w, r).slice(0, 8);
+  const dzArtists = (await Promise.all(pickArtists.map(a => dz('/search/artist?q=' + encodeURIComponent(a.n) + '&limit=1').then(x => x.data?.[0]).catch(() => null)))).filter(Boolean);
+  const artistTracks = (await Promise.all(dzArtists.map(a => dz(`/artist/${a.id}/top?limit=25`).then(x => x.data || []).catch(() => [])))).flat().filter(playable).map(d => toT(d, 'a'));
+  stop();
+
+  // 2) your own songs, matched precisely by ISRC
+  setLoad('Matching your songs…', .4);
+  stop = trackProgress(.4, .7);
+  const answers = [], used = new Set(), usedTitle = new Set();
+  const take = t => { if (!t) return false; const k = norm(t.title) + '|' + norm(t.artist); if (used.has(t.id) || usedTitle.has(k)) return false; used.add(t.id); usedTitle.add(k); answers.push(t); return true; };
+  let gotK = 0;
+  const kc = weightedShuffle(profile.known, k => k.w, r);
+  for (let i = 0; i < kc.length && gotK < want.k; i += Math.max(1, want.k - gotK)) {
+    const batch = kc.slice(i, i + Math.max(1, want.k - gotK));
+    const found = await Promise.all(batch.map(async k => {
+      let d = k.isrc ? await dz('/track/isrc:' + k.isrc).catch(() => null) : null;
+      if (!playable(d)) d = (await dz('/search?q=' + encodeURIComponent(`artist:"${k.artist}" track:"${k.title}"`) + '&limit=1').catch(() => null))?.data?.[0];
+      return playable(d) ? toT(d, 'k') : null;
+    }));
+    found.forEach(t => { if (t && gotK < want.k && take(t)) gotK++; });
+    if (i > want.k * 4) break;
+  }
+  // artist top tracks you've actually played also count as "yours"
+  artistTracks.forEach(t => { if (knownKeys.has(norm(t.title) + '|' + norm(t.artist))) t.cat = 'k'; });
+  for (const t of shuffle(artistTracks.filter(t => t.cat === 'k'), r)) { if (gotK >= want.k) break; if (take(t)) gotK++; }
+  stop();
+
+  // 3) deep cuts by your artists
+  let gotA = 0;
+  for (const t of shuffle(artistTracks.filter(t => t.cat === 'a'), r)) { if (gotA >= want.a + (want.k - gotK)) break; if (take(t)) gotA++; }
+
+  // 4) discovery: related artists you don't play
+  setLoad('Looking for songs you might like…', .7);
+  stop = trackProgress(.7, .95);
+  const discTracks = [];
+  if (want.d > 0 && dzArtists.length) {
+    const rel = (await Promise.all(shuffle(dzArtists, r).slice(0, 4).map(a => dz(`/artist/${a.id}/related?limit=15`).then(x => x.data || []).catch(() => [])))).flat();
+    const seen = new Set();
+    const fresh = shuffle(rel.filter(a => !myArtists.has(norm(a.name)) && !seen.has(a.id) && seen.add(a.id)), r).slice(0, want.d + 3);
+    const tops = await Promise.all(fresh.map(a => dz(`/artist/${a.id}/top?limit=5`).then(x => (x.data || []).filter(playable).map(d => toT(d, 'd'))).catch(() => [])));
+    let gotD = 0;
+    tops.forEach(list => { const l = shuffle(list, r); if (l[0] && gotD < want.d && take(l[0])) gotD++; discTracks.push(...l.slice(1)); });
+  }
+  stop();
+
+  // 5) fill any gap (also covers guest mode with no artists found)
+  let leftovers = shuffle([...artistTracks, ...discTracks].filter(t => !used.has(t.id)), r);
+  if (answers.length < n) {
+    setLoad('Topping up from the charts…', .95);
+    const chart = (await dz('/chart/0/tracks?limit=100').then(x => x.data || []).catch(() => [])).filter(playable).map(d => toT(d, 'a'));
+    leftovers = leftovers.concat(shuffle(chart, r).filter(t => !used.has(t.id)));
+    for (const t of leftovers) { if (answers.length >= n) break; take(t); }
+    leftovers = leftovers.filter(t => !used.has(t.id));
+  }
+  if (answers.length < 3) throw new Error('Could not find enough playable songs. Try other artists, or check that api.deezer.com is reachable.');
+
+  // distractors: same-artist songs first (makes title/album questions honest), then random
+  const dis = [], dset = new Set();
+  const addD = t => { if (!dset.has(t.id)) { dset.add(t.id); dis.push(t); } };
+  answers.forEach(a => leftovers.filter(t => t.artist === a.artist).slice(0, 2).forEach(addD));
+  leftovers.forEach(t => { if (dis.length < n * 2 + 6) addD(t); });
+  return { seed, clip: opt.clip, types: opt.types, ans: shuffle(answers, r).slice(0, n), dis: dis.slice(0, n * 3), name: opt.name, score: '' };
+}
+
+/* ---------- seed links: the whole quiz lives in the URL hash ---------- */
+const TYPES = { mix: 'x', title: 't', artist: 'r', album: 'l' };
+const TYPES_R = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k]));
+function encodeQuiz(q, withScore) {
+  const ans = q.ans.map(t => t.id.toString(36) + ({ k: 'K', a: 'A', d: 'D' }[t.cat] || 'A')).join('.');
+  const dis = q.dis.map(t => t.id.toString(36)).join('.');
+  const parts = ['e1', q.seed.toString(36), TYPES[q.types] || 'x', q.clip, ans, dis];
+  if (withScore) parts.push(encodeURIComponent(q.name || '').replace(/~/g, '%7E'), withScore.score, withScore.right + '-' + withScore.of);
+  return '#' + parts.join('~');
+}
+function decodeQuiz(hash) {
+  const p = hash.replace(/^#/, '').split('~');
+  if (p[0] !== 'e1' || p.length < 6) return null;
+  const ans = p[4].split('.').filter(Boolean).map(s => { const m = s.match(/^([0-9a-z]+)([KAD])$/); return m && { id: parseInt(m[1], 36), cat: m[2].toLowerCase() }; }).filter(Boolean);
+  const dis = p[5].split('.').filter(Boolean).map(s => ({ id: parseInt(s, 36) }));
+  if (!ans.length) return null;
+  const q = { seed: parseInt(p[1], 36) >>> 0, types: TYPES_R[p[2]] || 'mix', clip: Math.min(30, Math.max(1, +p[3] || 5)), ans, dis, name: '', score: '' };
+  if (p.length >= 8) { try { q.name = decodeURIComponent(p[6]); } catch {} q.score = +p[7] || 0; q.right = p[8] || ''; }
+  return q;
+}
+async function hydrate(q) {
+  setLoad('Loading the songs from the link…', 0);
+  const stop = trackProgress(0, 1);
+  const fetchT = (x, cat) => dz('/track/' + x.id).then(d => toT(d, cat)).catch(() => null);
+  const ans = await Promise.all(q.ans.map(x => fetchT(x, x.cat).then(t => t || { id: x.id, title: '', artist: '', album: '', cover: '', preview: '', cat: x.cat, missing: true })));
+  const dis = (await Promise.all(q.dis.map(x => fetchT(x, 'x')))).filter(Boolean);
+  stop();
+  return { ...q, ans, dis };
+}
+
+/* ---------- questions: deterministic from seed + pool ---------- */
+const PROMPT = { title: 'Name this song', artist: 'Who is the artist?', album: 'Which album is it from?' };
+function makeQuestions(q) {
+  const r = mulberry32((q.seed ^ 0x9e3779b9) >>> 0);
+  const all = [...q.ans, ...q.dis].filter(t => !t.missing);
+  return q.ans.map(t => {
+    const kinds = q.types === 'mix' ? ['title', 'artist', 'album'] : [q.types];
+    let type = kinds[Math.floor(r() * kinds.length)];
+    if (q.types === 'mix' && type === 'album' && (!t.album || norm(t.album) === norm(t.title))) type = 'title';
+    const key = x => norm(x[type]);
+    const cands = all.filter(x => x.id !== t.id && key(x) && key(x) !== key(t));
+    const same = shuffle(cands.filter(x => x.artist === t.artist), r), other = shuffle(cands.filter(x => x.artist !== t.artist), r);
+    const ordered = type === 'artist' ? other : [...same.slice(0, 2), ...other, ...same.slice(2)];
+    const picks = [], seen = new Set([key(t)]);
+    for (const x of ordered) { if (picks.length >= 3) break; if (!seen.has(key(x))) { seen.add(key(x)); picks.push(x[type]); } }
+    const choices = shuffle([t[type], ...picks], r);
+    const offset = Math.floor(r() * Math.max(1, 29 - q.clip));
+    return { t, type, choices, answer: choices.indexOf(t[type]), offset };
+  });
+}
+
+/* ---------- game ---------- */
+const TIME = 15000;
+let G = null, QUIZ = null, PROFILE = null;
+const audio = new Audio(); audio.preload = 'auto';
+let pre = new Audio(); pre.preload = 'auto';
+
+function startGame(quiz) {
+  QUIZ = quiz;
+  G = { qs: makeQuestions(quiz), i: 0, score: 0, streak: 0, res: [] };
+  history.replaceState(null, '', location.pathname + encodeQuiz(quiz, quiz.score ? { score: quiz.score, right: (quiz.right || '').split('-')[0], of: (quiz.right || '').split('-')[1] } : null));
+  show('game');
+  nextQ();
+}
+function nextQ() {
+  if (G.i >= G.qs.length) return finish();
+  const q = G.qs[G.i];
+  G.cur = { q, start: 0, answered: false, raf: 0 };
+  $('#qNum').textContent = `${G.i + 1} / ${G.qs.length}`;
+  const catName = { k: 'Yours', a: 'Deep cut', d: 'Discovery' }[q.t.cat] || '';
+  $('#qCat').textContent = catName; $('#qCat').className = 'pill ' + q.t.cat;
+  $('#qText').textContent = PROMPT[q.type];
+  $('#score').textContent = G.score;
+  $('#disc').className = 'disc'; $('#cover').src = '';
+  $('#revealBox').hidden = true; $('#tapPlay').hidden = true;
+  $('#timer').style.transform = 'scaleX(1)';
+  $('#live').textContent = 'Loading clip…';
+  $('#opts').innerHTML = q.choices.map((c, i) => `<button class="opt" data-i="${i}" disabled><kbd>${i + 1}</kbd><span>${esc(c)}</span></button>`).join('');
+  if (q.t.missing || !q.t.preview) return skip('This song is not available here, skipped.');
+  audio.src = q.t.preview;
+  const nx = G.qs[G.i + 1]; if (nx && nx.t.preview) { pre.src = nx.t.preview; pre.load(); }
+  const go = () => { audio.currentTime = q.offset; playClip(); };
+  if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
+  G.cur.failT = setTimeout(() => { if (!G.cur.start) $('#tapPlay').hidden = false; }, 5000);
+}
+function skip(msg) {
+  G.res.push({ q: G.cur.q, pts: 0, ok: false, skipped: true, ms: 0 });
+  $('#live').textContent = msg;
+  $('#revealBox').hidden = false; $('#fb').textContent = 'Skipped'; $('#fb').className = 'feedback'; $('#revealText').textContent = '';
+}
+function playClip() {
+  const c = G.cur;
+  clearTimeout(c.stopT);
+  if (!c.answered) audio.currentTime = c.q.offset;
+  audio.play().then(() => {
+    $('#tapPlay').hidden = true;
+    $('#disc').classList.add('spin');
+    if (!c.start) { c.start = performance.now(); document.querySelectorAll('.opt').forEach(b => b.disabled = false); tick(); }
+    if (!c.answered) c.stopT = setTimeout(() => { audio.pause(); $('#disc').classList.remove('spin'); }, QUIZ.clip * 1000);
+  }).catch(() => { $('#tapPlay').hidden = false; $('#live').textContent = 'Your browser blocked autoplay.'; });
+}
+audio.addEventListener('error', () => { if (G && G.cur && !G.cur.start && !G.cur.answered && $('#game').hidden === false && audio.src) { clearTimeout(G.cur.failT); skip('The clip failed to load, skipped.'); } });
+const basePts = el => Math.round(100 + 900 * Math.max(0, 1 - el / TIME));
+const mult = () => 1 + 0.1 * Math.min(G.streak, 5);
+function tick() {
+  const c = G.cur; if (c.answered) return;
+  const el = performance.now() - c.start;
+  $('#timer').style.transform = `scaleX(${Math.max(0, 1 - el / TIME)})`;
+  $('#live').innerHTML = `Answer now for <b>+${Math.round(basePts(el) * mult())}</b>` + (G.streak ? ` · streak ×${mult().toFixed(1)}` : '');
+  if (el >= TIME) return answer(-1);
+  c.raf = requestAnimationFrame(tick);
+}
+function answer(i) {
+  const c = G.cur; if (!c || c.answered || !c.start) return;
+  c.answered = true; cancelAnimationFrame(c.raf); clearTimeout(c.stopT);
+  const el = performance.now() - c.start, ok = i === c.q.answer;
+  const pts = ok ? Math.round(basePts(el) * mult()) : 0;
+  G.streak = ok ? G.streak + 1 : 0; G.score += pts;
+  G.res.push({ q: c.q, pts, ok, ms: el });
+  document.querySelectorAll('.opt').forEach((b, j) => { b.disabled = true; if (j === c.q.answer) b.classList.add('good'); else if (j === i) b.classList.add('bad'); });
+  $('#score').textContent = G.score;
+  const t = c.q.t;
+  $('#cover').src = t.cover; $('#disc').classList.add('reveal');
+  $('#fb').textContent = ok ? `+${pts} · ${(el / 1000).toFixed(1)} s` : (i < 0 ? "Time's up" : 'Nope');
+  $('#fb').className = 'feedback ' + (ok ? 'good' : 'bad');
+  $('#revealText').innerHTML = `<b>${esc(t.title)}</b> by ${esc(t.artist)}<br><span class="dim">from ${esc(t.album)}</span>`;
+  $('#revealBox').hidden = false; $('#live').textContent = 'Keep listening…';
+  audio.play().catch(() => {}); $('#disc').classList.add('spin');
+  $('#nextBtn').focus();
+}
+function finish() {
+  audio.pause();
+  const right = G.res.filter(r => r.ok).length, of = G.res.filter(r => !r.skipped).length;
+  const okT = G.res.filter(r => r.ok);
+  const avg = okT.length ? okT.reduce((s, r) => s + r.ms, 0) / okT.length / 1000 : 0;
+  $('#rTotal').textContent = G.score;
+  $('#rLine').textContent = `${right} of ${of} right` + (okT.length ? ` · average ${avg.toFixed(1)} s per correct answer` : '');
+  const best = ls.get('eq_best', {}), key = encodeQuiz(QUIZ).slice(0, 200);
+  const prevBest = best[key] || 0; if (G.score > prevBest) { best[key] = G.score; ls.set('eq_best', best); }
+  const rc = $('#rChal');
+  if (QUIZ.score) {
+    const who = QUIZ.name || 'Your friend';
+    rc.hidden = false;
+    rc.innerHTML = `<h2>${G.score > QUIZ.score ? 'You win!' : G.score === QUIZ.score ? 'A perfect tie.' : 'Not this time.'}</h2><p>${esc(who)} scored <b>${QUIZ.score}</b>, you scored <b>${G.score}</b>.</p>`;
+  } else if (prevBest) { rc.hidden = false; rc.innerHTML = `<p>Your best on this quiz: <b>${Math.max(prevBest, G.score)}</b></p>`; }
+  else rc.hidden = true;
+  const myName = $('#sName').value.trim() || QUIZ.myName || '';
+  const url = location.origin + location.pathname + encodeQuiz({ ...QUIZ, name: myName }, { score: G.score, right, of });
+  $('#shareUrl').value = url;
+  $('#recap').innerHTML = G.res.map((r, i) => {
+    const t = r.q.t, q = encodeURIComponent(`${t.title} ${t.artist}`);
+    return `<li><img src="${esc(t.cover)}" alt=""><div><b>${esc(t.title || 'Unavailable')}</b> <span class="pill ${t.cat}">${{ k: 'Yours', a: 'Deep cut', d: 'Discovery' }[t.cat] || ''}</span><br><span class="dim small">${esc(t.artist)} · ${esc(t.album)}</span><br><span class="small"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Open in Spotify</a> · <a href="#" data-p="${i}">▶ preview</a></span></div><span class="pts ${r.pts ? '' : 'z'}">${r.skipped ? '—' : (r.pts ? '+' + r.pts : '0')}</span></li>`;
+  }).join('');
+  show('results');
+}
+
+/* ---------- flows ---------- */
+function loadingError(e) { $('#loadErr').textContent = e.message || String(e); $('#loadBack').hidden = false; }
+async function playMine(force) {
+  show('loading'); $('#loadTitle').textContent = 'Building your quiz…'; $('#loadErr').textContent = ''; $('#loadBack').hidden = true;
+  try {
+    setLoad('Reading your Spotify history…', .02);
+    PROFILE = await loadSpotifyProfile(force);
+    renderHome();
+    const quiz = await buildPool(PROFILE, settings(), newSeed());
+    quiz.myName = settings().name;
+    startGame(quiz);
+  } catch (e) { loadingError(e); }
+}
+async function playGuest() {
+  show('loading'); $('#loadTitle').textContent = 'Building your quiz…'; $('#loadErr').textContent = ''; $('#loadBack').hidden = true;
+  try {
+    let names = $('#artists').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+    ls.set('eq_guest', $('#artists').value);
+    if (!names.length) { setLoad('Reading the charts…', .02); names = ((await dz('/chart/0/artists?limit=30')).data || []).map(a => a.name); }
+    PROFILE = { guest: true, known: [], artists: names.map((n, i) => ({ n, w: names.length - i + 5 })) };
+    const quiz = await buildPool(PROFILE, settings(), newSeed());
+    quiz.myName = settings().name;
+    startGame(quiz);
+  } catch (e) { loadingError(e); }
+}
+async function openShared(hash) {
+  const q = decodeQuiz(hash);
+  if (!q) return false;
+  show('loading'); $('#loadTitle').textContent = 'Loading a shared quiz…'; $('#loadErr').textContent = ''; $('#loadBack').hidden = true;
+  try {
+    QUIZ = await hydrate(q);
+    const ok = QUIZ.ans.filter(t => !t.missing && t.preview).length;
+    if (!ok) throw new Error('None of the songs in this link are available right now.');
+    $('#readyInfo').textContent = `${QUIZ.ans.length} songs · ${QUIZ.clip} s clips · ${({ mix: 'mixed questions', title: 'name the song', artist: 'name the artist', album: 'name the album' })[QUIZ.types]}`;
+    if (QUIZ.score) { $('#chalBox').hidden = false; $('#chalText').textContent = `${QUIZ.name || 'A friend'} scored ${QUIZ.score}${QUIZ.right ? ' (' + QUIZ.right.replace('-', '/') + ')' : ''}. Beat it.`; }
+    else $('#chalBox').hidden = true;
+    show('ready');
+  } catch (e) { loadingError(e); }
+  return true;
+}
+function renderHome() {
+  const web = /^https?:$/.test(location.protocol) && location.origin !== 'null';
+  $('#redir').textContent = web ? REDIRECT : '(open this page from a web address first)';
+  $('#loginSp').disabled = !web;
+  if (!web && !$('#notWeb')) $('#spLogin').insertAdjacentHTML('afterbegin', '<p id="notWeb" class="err">Spotify login only works when this page is opened from a web address (for example GitHub Pages), not from a file preview. You can still play with artists below.</p>');
+  $('#cid').value = ls.get('eq_cid', '') || '490166e6389e40a18be162563e6ef6d4';
+  const connected = !!ls.get('eq_tok', null);
+  $('#spConnected').hidden = !connected; $('#spLogin').hidden = connected;
+  const p = ls.get('eq_profile', null);
+  $('#spWho').textContent = p?.name ? 'as ' + p.name : '';
+  $('#spStats').textContent = p ? `${p.known.length} songs and ${p.artists.length} artists from your history · updated ${new Date(p.at).toLocaleString()}` : 'Your history will load when you play.';
+}
+
+/* ---------- events ---------- */
+$('#loginSp').onclick = spLogin;
+$('#logoutSp').onclick = () => { ls.del('eq_tok'); ls.del('eq_profile'); renderHome(); toast('Disconnected'); };
+$('#refreshSp').onclick = () => playMine(true);
+$('#playSp').onclick = () => playMine(false);
+$('#playGuest').onclick = playGuest;
+$('#loadBack').onclick = () => { history.replaceState(null, '', location.pathname); show('home'); };
+$('#startBtn').onclick = () => startGame(QUIZ);
+$('#homeBtn').onclick = $('#rHome').onclick = () => { audio.pause(); history.replaceState(null, '', location.pathname); renderHome(); show('home'); };
+$('#opts').onclick = e => { const b = e.target.closest('.opt'); if (b) answer(+b.dataset.i); };
+$('#replay').onclick = () => G?.cur && playClip();
+$('#tapPlay').onclick = () => G?.cur && playClip();
+$('#nextBtn').onclick = () => { audio.pause(); G.i++; nextQ(); };
+$('#replayQuiz').onclick = () => startGame(QUIZ);
+$('#newQuiz').onclick = () => (PROFILE ? (PROFILE.guest ? playGuest() : playMine(false)) : (ls.get('eq_tok', null) ? playMine(false) : playGuest()));
+$('#shareBtn').onclick = async () => {
+  const u = $('#shareUrl').value;
+  try { await navigator.clipboard.writeText(`I scored ${$('#rTotal').textContent} on Earworm. Beat me: ${u}`); toast('Challenge copied, send it to a friend'); }
+  catch { $('#shareUrl').select(); toast('Copy the link below'); }
+};
+$('#recap').onclick = e => { const a = e.target.closest('[data-p]'); if (!a) return; e.preventDefault(); const t = G.res[+a.dataset.p].q.t; if (audio.src === t.preview && !audio.paused) { audio.pause(); return; } audio.src = t.preview; audio.play().catch(() => {}); };
+document.addEventListener('keydown', e => {
+  if ($('#game').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.key >= '1' && e.key <= '4') answer(+e.key - 1);
+  else if (e.key === ' ') { e.preventDefault(); G?.cur && playClip(); }
+  else if (e.key === 'Enter' && !$('#revealBox').hidden) { e.preventDefault(); $('#nextBtn').click(); }
+});
+['sRounds', 'sClip', 'sType', 'sMix', 'sName'].forEach(id => { const v = ls.get('eq_' + id, null); if (v != null) $('#' + id).value = v; $('#' + id).addEventListener('change', e => ls.set('eq_' + id, e.target.value)); });
+$('#artists').value = ls.get('eq_guest', '') || '';
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#e1~') && $('#game').hidden) openShared(location.hash); });
+
+(async () => {
+  renderHome();
+  await spHandleRedirect();
+  renderHome();
+  if (!(location.hash.startsWith('#e1~') && await openShared(location.hash))) show('home');
+})();
+}
+</script>
+</body>
+</html>
