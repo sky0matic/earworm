@@ -91,7 +91,7 @@ ol{padding-left:20px}
   <div class="hero">
     <div>
       <h1>Ear<span>worm</span></h1>
-      <p class="dim">Short clips from your own listening, mixed with songs you might like. Name the song, the artist or the album. Answer faster to score more.</p>
+      <p class="dim">Short clips from your own listening, mixed with songs you might like. Name the song, the artist or the album. The song keeps playing, but every second you listen costs points.</p>
     </div>
     <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   </div>
@@ -133,7 +133,7 @@ ol{padding-left:20px}
     <h2>Settings</h2>
     <div class="grid2">
       <div><label for="sRounds">Rounds</label><select id="sRounds"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
-      <div><label for="sClip">Clip length</label><select id="sClip"><option value="2">2 s, brutal</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s, relaxed</option></select></div>
+      <div><label for="sWin">Listening time</label><select id="sWin"><option value="10">10 s, quick</option><option value="20" selected>20 s</option><option value="30">30 s, the whole preview</option></select></div>
       <div><label for="sType">Questions</label><select id="sType"><option value="mix" selected>Mixed</option><option value="title">Song title</option><option value="artist">Artist</option><option value="album">Album</option></select></div>
       <div><label for="sMix">Song mix</label><select id="sMix"><option value="mine">Mostly my songs</option><option value="bal" selected>Balanced</option><option value="explore">Explorer</option></select></div>
       <div><label for="sName">Your nickname (shown to friends)</label><input id="sName" maxlength="20" placeholder="optional"></div>
@@ -159,7 +159,7 @@ ol{padding-left:20px}
     <div><h1>Ear<span>worm</span></h1><p class="dim" id="readyInfo"></p></div>
     <div class="eq off" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
   </div>
-  <div class="card challenge" id="chalBox" hidden><h2 id="chalText"></h2><p class="dim">Same songs, same questions, same clips. Faster answers score more.</p></div>
+  <div class="card challenge" id="chalBox" hidden><h2 id="chalText"></h2><p class="dim">Same songs, same questions, same starting points. The song keeps playing, but the longer you listen the fewer points you get.</p></div>
   <div class="row"><button id="startBtn">Start the quiz</button><button class="ghost" id="homeBtn">Make my own</button></div>
 </section>
 
@@ -177,7 +177,7 @@ ol{padding-left:20px}
       <div class="q" id="qText"></div>
       <div class="live" id="live"></div>
       <div class="row" style="margin-top:8px">
-        <button class="ghost" id="replay">↺ Replay clip <span class="small dim">(space)</span></button>
+        <button class="ghost" id="replay">↺ From the top <span class="small dim">(space)</span></button>
         <button class="hot" id="tapPlay" hidden>▶ Tap to play</button>
       </div>
     </div>
@@ -224,7 +224,7 @@ const shuffle = (arr, r) => { const a = arr.slice(); for (let i=a.length-1;i>0;i
 const weightedShuffle = (arr, w, r) => arr.map(x => [Math.pow(r(), 1/Math.max(w(x),0.01)), x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
 const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/ - .*$/,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim();
 const cleanTitle = s => { const c=(s||'').replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mix|live|mono|stereo|deluxe|anniversary|bonus|from )[^\)\]]*[\)\]]/ig,'').replace(/\s+-\s+.*(remaster|version|edit|mix|live|mono|stereo).*$/i,'').trim(); return c || s || ''; };
-const newSeed = () => (crypto.getRandomValues(new Uint32Array(1))[0] >>> 0) || 1;
+const newSeed = () => (crypto.getRandomValues(new Uint16Array(1))[0]) || 1;
 
 /* ---------- Deezer (public JSONP API: previews + metadata, no login) ---------- */
 let jsonpN = 0;
@@ -350,7 +350,7 @@ async function loadSpotifyProfile(force) {
 
 /* ---------- building a quiz ---------- */
 const MIX = { mine: { k: .8, a: .1, d: .1 }, bal: { k: .5, a: .25, d: .25 }, explore: { k: .2, a: .3, d: .5 } };
-const settings = () => ({ rounds: +$('#sRounds').value, clip: +$('#sClip').value, types: $('#sType').value, mix: $('#sMix').value, name: $('#sName').value.trim().slice(0, 20) });
+const settings = () => ({ rounds: +$('#sRounds').value, clip: +$('#sWin').value || 20, types: $('#sType').value, mix: $('#sMix').value, name: $('#sName').value.trim().slice(0, 20) });
 
 function setLoad(msg, frac) { $('#loadMsg').textContent = msg; if (frac != null) $('#loadBar').style.width = Math.round(frac * 100) + '%'; }
 function trackProgress(lo, hi) {
@@ -431,29 +431,38 @@ async function buildPool(profile, opt, seed) {
   const dis = [], dset = new Set();
   const addD = t => { if (!dset.has(t.id)) { dset.add(t.id); dis.push(t); } };
   answers.forEach(a => leftovers.filter(t => t.artist === a.artist).slice(0, 2).forEach(addD));
-  leftovers.forEach(t => { if (dis.length < n * 2 + 6) addD(t); });
-  return { seed, clip: opt.clip, types: opt.types, ans: shuffle(answers, r).slice(0, n), dis: dis.slice(0, n * 3), name: opt.name, score: '' };
+  const nDis = Math.max(Math.ceil(n / 2), 10 - n);
+  leftovers.forEach(t => { if (dis.length < nDis) addD(t); });
+  return { seed, clip: opt.clip, types: opt.types, ans: shuffle(answers, r).slice(0, n), dis: dis.slice(0, nDis), name: opt.name, score: '' };
 }
 
 /* ---------- seed links: the whole quiz lives in the URL hash ---------- */
-const TYPES = { mix: 'x', title: 't', artist: 'r', album: 'l' };
-const TYPES_R = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k]));
+// Compact binary link: version, seed, settings, song categories, Deezer ids (varints), optional score + nickname, base64url.
+const TYPES = ['mix', 'title', 'artist', 'album'], CATS = ['k', 'a', 'd'];
+const b64e = u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 function encodeQuiz(q, withScore) {
-  const ans = q.ans.map(t => t.id.toString(36) + ({ k: 'K', a: 'A', d: 'D' }[t.cat] || 'A')).join('.');
-  const dis = q.dis.map(t => t.id.toString(36)).join('.');
-  const parts = ['e1', q.seed.toString(36), TYPES[q.types] || 'x', q.clip, ans, dis];
-  if (withScore) parts.push(encodeURIComponent(q.name || '').replace(/~/g, '%7E'), withScore.score, withScore.right + '-' + withScore.of);
-  return '#' + parts.join('~');
+  const b = [], vi = x => { x = Math.max(0, Math.floor(+x || 0)); while (x >= 128) { b.push((x % 128) | 128); x = Math.floor(x / 128); } b.push(x); };
+  vi(2); vi(q.seed & 0xffff); vi(Math.max(0, TYPES.indexOf(q.types))); vi(q.clip); vi(q.ans.length);
+  for (let i = 0; i < q.ans.length; i += 4) { let byte = 0; for (let j = 0; j < 4; j++) byte |= Math.max(0, CATS.indexOf(q.ans[i + j]?.cat)) << (j * 2); b.push(byte); }
+  q.ans.forEach(t => vi(t.id)); vi(q.dis.length); q.dis.forEach(t => vi(t.id));
+  if (withScore) { vi(withScore.score); vi(withScore.right); vi(withScore.of); const nm = new TextEncoder().encode(q.name || '').slice(0, 40); vi(nm.length); b.push(...nm); }
+  return '#w' + b64e(Uint8Array.from(b));
 }
 function decodeQuiz(hash) {
-  const p = hash.replace(/^#/, '').split('~');
-  if (p[0] !== 'e1' || p.length < 6) return null;
-  const ans = p[4].split('.').filter(Boolean).map(s => { const m = s.match(/^([0-9a-z]+)([KAD])$/); return m && { id: parseInt(m[1], 36), cat: m[2].toLowerCase() }; }).filter(Boolean);
-  const dis = p[5].split('.').filter(Boolean).map(s => ({ id: parseInt(s, 36) }));
-  if (!ans.length) return null;
-  const q = { seed: parseInt(p[1], 36) >>> 0, types: TYPES_R[p[2]] || 'mix', clip: Math.min(30, Math.max(1, +p[3] || 5)), ans, dis, name: '', score: '' };
-  if (p.length >= 8) { try { q.name = decodeURIComponent(p[6]); } catch {} q.score = +p[7] || 0; q.right = p[8] || ''; }
-  return q;
+  try {
+    const m = hash.match(/^#w([A-Za-z0-9_-]+)$/); if (!m) return null;
+    const u = b64d(m[1]); let p = 0;
+    const vi = () => { let x = 0, mul = 1, c; do { if (p >= u.length) throw 0; c = u[p++]; x += (c & 127) * mul; mul *= 128; } while (c & 128); return x; };
+    if (vi() !== 2) return null;
+    const q = { seed: vi(), types: TYPES[vi()] || 'mix', clip: Math.min(30, Math.max(5, vi())), name: '', score: '' };
+    const n = vi(); if (!n || n > 50) return null;
+    const cats = []; for (let i = 0; i < n; i += 4) { const byte = u[p++]; for (let j = 0; j < 4 && i + j < n; j++) cats.push(CATS[(byte >> (j * 2)) & 3] || 'a'); }
+    q.ans = cats.map(cat => ({ id: vi(), cat }));
+    const nd = vi(); q.dis = Array.from({ length: Math.min(nd, 100) }, () => ({ id: vi() }));
+    if (p < u.length) { q.score = vi(); const right = vi(), of = vi(); q.right = right + '-' + of; const l = vi(); q.name = new TextDecoder().decode(u.slice(p, p + l)); }
+    return q;
+  } catch { return null; }
 }
 async function hydrate(q) {
   setLoad('Loading the songs from the link…', 0);
@@ -481,13 +490,13 @@ function makeQuestions(q) {
     const picks = [], seen = new Set([key(t)]);
     for (const x of ordered) { if (picks.length >= 3) break; if (!seen.has(key(x))) { seen.add(key(x)); picks.push(x[type]); } }
     const choices = shuffle([t[type], ...picks], r);
-    const offset = Math.floor(r() * Math.max(1, 29 - q.clip));
+    const offset = Math.floor(r() * Math.max(1, 30 - q.clip));
     return { t, type, choices, answer: choices.indexOf(t[type]), offset };
   });
 }
 
 /* ---------- game ---------- */
-const TIME = 15000;
+const TIME_MS = () => (QUIZ?.clip || 20) * 1000;
 let G = null, QUIZ = null, PROFILE = null;
 const audio = new Audio(); audio.preload = 'auto';
 let pre = new Audio(); pre.preload = 'auto';
@@ -527,29 +536,27 @@ function skip(msg) {
 }
 function playClip() {
   const c = G.cur;
-  clearTimeout(c.stopT);
   if (!c.answered) audio.currentTime = c.q.offset;
   audio.play().then(() => {
     $('#tapPlay').hidden = true;
     $('#disc').classList.add('spin');
     if (!c.start) { c.start = performance.now(); document.querySelectorAll('.opt').forEach(b => b.disabled = false); tick(); }
-    if (!c.answered) c.stopT = setTimeout(() => { audio.pause(); $('#disc').classList.remove('spin'); }, QUIZ.clip * 1000);
   }).catch(() => { $('#tapPlay').hidden = false; $('#live').textContent = 'Your browser blocked autoplay.'; });
 }
 audio.addEventListener('error', () => { if (G && G.cur && !G.cur.start && !G.cur.answered && $('#game').hidden === false && audio.src) { clearTimeout(G.cur.failT); skip('The clip failed to load, skipped.'); } });
-const basePts = el => Math.round(100 + 900 * Math.max(0, 1 - el / TIME));
+const basePts = el => Math.round(100 + 900 * Math.max(0, 1 - el / TIME_MS()));
 const mult = () => 1 + 0.1 * Math.min(G.streak, 5);
 function tick() {
   const c = G.cur; if (c.answered) return;
   const el = performance.now() - c.start;
-  $('#timer').style.transform = `scaleX(${Math.max(0, 1 - el / TIME)})`;
-  $('#live').innerHTML = `Answer now for <b>+${Math.round(basePts(el) * mult())}</b>` + (G.streak ? ` · streak ×${mult().toFixed(1)}` : '');
-  if (el >= TIME) return answer(-1);
+  $('#timer').style.transform = `scaleX(${Math.max(0, 1 - el / TIME_MS())})`;
+  $('#live').innerHTML = `Listening ${Math.floor(el / 1000)} s · answer now for <b>+${Math.round(basePts(el) * mult())}</b>` + (G.streak ? ` · streak ×${mult().toFixed(1)}` : '');
+  if (el >= TIME_MS()) return answer(-1);
   c.raf = requestAnimationFrame(tick);
 }
 function answer(i) {
   const c = G.cur; if (!c || c.answered || !c.start) return;
-  c.answered = true; cancelAnimationFrame(c.raf); clearTimeout(c.stopT);
+  c.answered = true; cancelAnimationFrame(c.raf);
   const el = performance.now() - c.start, ok = i === c.q.answer;
   const pts = ok ? Math.round(basePts(el) * mult()) : 0;
   G.streak = ok ? G.streak + 1 : 0; G.score += pts;
@@ -624,7 +631,7 @@ async function openShared(hash) {
     QUIZ = await hydrate(q);
     const ok = QUIZ.ans.filter(t => !t.missing && t.preview).length;
     if (!ok) throw new Error('None of the songs in this link are available right now.');
-    $('#readyInfo').textContent = `${QUIZ.ans.length} songs · ${QUIZ.clip} s clips · ${({ mix: 'mixed questions', title: 'name the song', artist: 'name the artist', album: 'name the album' })[QUIZ.types]}`;
+    $('#readyInfo').textContent = `${QUIZ.ans.length} songs · up to ${QUIZ.clip} s of listening · ${({ mix: 'mixed questions', title: 'name the song', artist: 'name the artist', album: 'name the album' })[QUIZ.types]}`;
     if (QUIZ.score) { $('#chalBox').hidden = false; $('#chalText').textContent = `${QUIZ.name || 'A friend'} scored ${QUIZ.score}${QUIZ.right ? ' (' + QUIZ.right.replace('-', '/') + ')' : ''}. Beat it.`; }
     else $('#chalBox').hidden = true;
     show('ready');
@@ -671,15 +678,15 @@ document.addEventListener('keydown', e => {
   else if (e.key === ' ') { e.preventDefault(); G?.cur && playClip(); }
   else if (e.key === 'Enter' && !$('#revealBox').hidden) { e.preventDefault(); $('#nextBtn').click(); }
 });
-['sRounds', 'sClip', 'sType', 'sMix', 'sName'].forEach(id => { const v = ls.get('eq_' + id, null); if (v != null) $('#' + id).value = v; $('#' + id).addEventListener('change', e => ls.set('eq_' + id, e.target.value)); });
+['sRounds', 'sWin', 'sType', 'sMix', 'sName'].forEach(id => { const v = ls.get('eq_' + id, null); if (v != null) $('#' + id).value = v; $('#' + id).addEventListener('change', e => ls.set('eq_' + id, e.target.value)); });
 $('#artists').value = ls.get('eq_guest', '') || '';
-window.addEventListener('hashchange', () => { if (location.hash.startsWith('#e1~') && $('#game').hidden) openShared(location.hash); });
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#w') && $('#game').hidden) openShared(location.hash); });
 
 (async () => {
   renderHome();
   await spHandleRedirect();
   renderHome();
-  if (!(location.hash.startsWith('#e1~') && await openShared(location.hash))) show('home');
+  if (!(location.hash.startsWith('#w') && await openShared(location.hash))) show('home');
 })();
 }
 </script>
