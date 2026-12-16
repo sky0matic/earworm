@@ -266,7 +266,7 @@ const toT = (d, cat) => d && d.id ? ({
 const playable = d => d && d.id && d.preview && d.readable !== false;
 
 /* ---------- Spotify (PKCE, all in the browser) ---------- */
-const REDIRECT = location.origin + location.pathname;
+const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
 const SCOPES = 'user-top-read user-read-recently-played user-library-read';
 const randStr = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[x % 62]).join('');
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
