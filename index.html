@@ -87,6 +87,15 @@ code{background:rgba(0,0,0,.12);padding:2px 7px;border-radius:6px;font-size:13px
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
 details summary{cursor:pointer;font-weight:700}
 ol{padding-left:20px;margin:6px 0}
+/* volume panel */
+#volWrap{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px;animation:fade .2s both}
+.vpop{width:min(380px,100%);background:#fff;color:#14142b;border:3px solid #14142b;border-radius:24px;padding:20px;box-shadow:0 8px 0 rgba(0,0,0,.35);animation:cpop .35s cubic-bezier(.2,1.4,.4,1) both;--fg:#14142b;--bg:#fff;--acc:#1ed760;--ink:#14142b}
+.vpop h2{font-size:22px;margin:0 0 4px}
+.vpop .vrow{display:grid;grid-template-columns:72px 1fr 44px;align-items:center;gap:10px;margin-top:14px;font-weight:800}
+.vpop .vrow output{text-align:right;font-variant-numeric:tabular-nums}
+.vpop input[type=range]{padding:0;border:0;background:none;accent-color:#14142b;height:32px}
+.vpop .row{margin-top:18px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.vpop button.ghost{background:#fff;color:#14142b}
 
 /* loading / ready / countdown */
 .loadT{font-size:clamp(32px,7vw,60px);max-width:12ch}
@@ -190,7 +199,7 @@ ol{padding-left:20px;margin:6px 0}
 
 <!-- HOME: one screen -->
 <section id="home" class="screen">
-  <div class="htop"><button class="mute ghost" aria-label="Sound effects"></button></div>
+  <div class="htop"><button class="mute ghost" aria-label="Volume"></button></div>
   <div>
     <h1 class="logo"><span>Ear</span><span>worm</span></h1>
     <p class="lead">Your music, a few seconds at a time. Name it before the points drain away.</p>
@@ -282,6 +291,18 @@ ol{padding-left:20px;margin:6px 0}
   <div><button class="ghost" id="loadBack" hidden>Back</button></div>
 </section>
 
+<!-- VOLUME -->
+<div id="volWrap" hidden>
+  <div class="vpop" role="dialog" aria-modal="true" aria-labelledby="vTitle">
+    <h2 id="vTitle">Sound</h2>
+    <p class="small soft" id="vSub"></p>
+    <label class="vrow"><span>Music</span><input type="range" id="vMusic" min="0" max="100" step="1"><output id="vMusicO"></output></label>
+    <label class="vrow"><span>Effects</span><input type="range" id="vSfx" min="0" max="100" step="1"><output id="vSfxO"></output></label>
+    <p class="small soft" id="vIos" hidden>On iPhone and iPad, music volume follows your device's volume buttons.</p>
+    <div class="row"><button class="ghost" id="vTest">▶ Test music</button><button class="acc" id="vDone">Done</button></div>
+  </div>
+</div>
+
 <!-- READY (shared link) -->
 <section id="ready" class="screen center" hidden>
   <h1 class="logo" style="font-size:clamp(52px,min(13vw,12vh),120px)"><span>Ear</span><span>worm</span></h1>
@@ -299,7 +320,7 @@ ol{padding-left:20px;margin:6px 0}
 <!-- GAME: one screen -->
 <section id="game" class="screen" hidden>
   <div class="segs" id="segs"></div>
-  <div class="ghead"><span class="tag" id="qCat"></span><button class="mute ghost" aria-label="Sound effects"></button><span class="score" id="score">0</span></div>
+  <div class="ghead"><span class="tag" id="qCat"></span><button class="mute ghost" aria-label="Volume"></button><span class="score" id="score">0</span></div>
   <div class="stage">
     <div class="disc" id="disc"><img id="cover" alt=""><div class="lbl"><i></i><i></i><i></i><i></i></div></div>
     <div class="info">
@@ -350,11 +371,11 @@ const newSeed = () => (crypto.getRandomValues(new Uint16Array(1))[0]) || 1;
 
 /* ---------- sound effects, synthesized live (Web Audio, no files) ---------- */
 const SFX = (() => {
-  let ctx = null, master = null, noiseBuf = null, muted = !!ls.get('eq_mute', false);
+  let ctx = null, master = null, noiseBuf = null, vol = +(ls.get('eq_vsfx', null) ?? (ls.get('eq_mute', false) ? 0 : 1));
   const init = () => {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = .55; master.connect(ctx.destination);
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = .55 * vol; master.connect(ctx.destination);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (ctx.state === 'suspended') ctx.resume();
@@ -389,13 +410,14 @@ const SFX = (() => {
   };
   return {
     init,
-    play(name, arg) { if (muted || reduced && name === 'count') return; try { if (init()) S[name]?.(ctx.currentTime + .01, arg); } catch {} },
-    get muted() { return muted },
-    toggle() { muted = !muted; ls.set('eq_mute', muted); return muted; },
+    play(name, arg) { if (!vol || reduced && name === 'count') return; try { if (init()) S[name]?.(ctx.currentTime + .01, arg); } catch {} },
+    get muted() { return !vol },
+    get vol() { return vol },
+    setVol(v) { vol = Math.max(0, Math.min(1, v)); ls.set('eq_vsfx', vol); if (master) master.gain.value = .55 * vol; },
   };
 })();
 const MUTE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg>';
-function renderMute() { $$('.mute').forEach(m => { if (!m.innerHTML) m.innerHTML = MUTE_SVG; m.classList.toggle('off', SFX.muted); m.setAttribute('aria-label', SFX.muted ? 'Sound effects off' : 'Sound effects on'); }); }
+function renderMute() { const off = SFX.muted && !musicVol; $$('.mute').forEach(m => { if (!m.innerHTML) m.innerHTML = MUTE_SVG; m.classList.toggle('off', off); m.setAttribute('aria-label', 'Volume'); }); }
 
 /* ---------- look: colour themes + floating shapes ---------- */
 const THEMES = [
@@ -810,6 +832,43 @@ function makeQuestions(q) {
 /* ---------- game ---------- */
 let G = null, QUIZ = null, PROFILE = null;
 const audio = new Audio(); audio.preload = 'auto';
+let musicVol = +(ls.get('eq_vmusic', null) ?? .6);
+const testAudio = new Audio(); testAudio.preload = 'auto';
+const applyVol = () => { audio.volume = testAudio.volume = musicVol * musicVol; };
+applyVol();
+// iOS ignores audio.volume: the device buttons are the only control there
+const volLocked = (() => { try { const a = new Audio(); a.volume = .5; return a.volume === 1; } catch { return false; } })();
+let testT = 0, volResolve = null;
+function stopTest() { clearTimeout(testT); testAudio.pause(); $('#vTest').textContent = '▶ Test music'; }
+async function testMusic() {
+  if (!testAudio.paused) return stopTest();
+  const b = $('#vTest'); b.textContent = 'Loading…';
+  // a song that is not an answer, so the test never spoils the quiz
+  let src = (QUIZ?.dis || []).find(t => t.preview)?.preview;
+  if (!src) src = ((await dz('/chart/0/tracks?limit=10').catch(() => null))?.data || []).find(playable)?.preview;
+  if (!src) { b.textContent = '▶ Test music'; return toast('Could not load a test song'); }
+  if (!audio.paused) audio.pause();
+  testAudio.src = src; testAudio.currentTime = 0;
+  try { await testAudio.play(); testAudio.currentTime = 8; } catch { b.textContent = '▶ Test music'; return; }
+  b.textContent = '■ Stop';
+  testT = setTimeout(stopTest, 8000);
+}
+function renderVol() {
+  $('#vMusic').value = Math.round(musicVol * 100); $('#vMusicO').textContent = Math.round(musicVol * 100);
+  $('#vSfx').value = Math.round(SFX.vol * 100); $('#vSfxO').textContent = Math.round(SFX.vol * 100);
+}
+function openVol(check) {
+  renderVol();
+  $('#vTitle').textContent = check ? 'Sound check' : 'Sound';
+  $('#vSub').textContent = check ? 'Set the volume before the first song. Test plays a song that is not in your quiz.' : '';
+  $('#vSub').hidden = !check;
+  $('#vIos').hidden = !volLocked; $('#vMusic').disabled = volLocked;
+  $('#vDone').textContent = check ? 'Sounds good, start' : 'Done';
+  $('#vTest').hidden = !check && !$('#game').hidden && !!audio.src && !audio.paused;
+  $('#volWrap').hidden = false;
+  return new Promise(r => { volResolve = r; });
+}
+function closeVol() { stopTest(); $('#volWrap').hidden = true; ls.set('eq_vset', true); renderMute(); const r = volResolve; volResolve = null; r?.(); }
 const pre = new Audio(); pre.preload = 'auto';
 const TIME_MS = () => (QUIZ?.clip || 20) * 1000;
 const AUTO_MS = 4000;
@@ -822,6 +881,7 @@ async function startGame(quiz) {
   G.imgs = quiz.ans.filter(t => t.cover).map(t => { const im = new Image(); im.decoding = 'async'; im.src = t.cover; return im; });
   history.replaceState(null, '', location.pathname + encodeQuiz(quiz, quiz.score ? { score: quiz.score, right: (quiz.right || '').split('-')[0], of: (quiz.right || '').split('-')[1] } : null));
   $('#segs').innerHTML = G.qs.map(() => '<i><b></b></i>').join('');
+  if (!ls.get('eq_vset', false)) await openVol(true);
   const first = G.qs.find(q => q.t.preview); if (first) { audio.src = first.t.preview; audio.load(); }
   show('count');
   $('#ctxt').textContent = `${G.qs.length} songs · ${quiz.diff} · up to ${quiz.clip} s each`;
@@ -1133,7 +1193,15 @@ function renderHome() {
 document.addEventListener('pointerdown', e => { SFX.init(); const b = e.target.closest('button'); if (b && !b.classList.contains('opt') && !b.classList.contains('mute') && !b.disabled) SFX.play('click'); }, true);
 document.addEventListener('keydown', () => SFX.init(), { capture: true, once: true });
 renderMute();
-$$('.mute').forEach(m => m.onclick = () => { SFX.toggle(); renderMute(); if (!SFX.muted) SFX.play('pop', 2); });
+$$('.mute').forEach(m => m.onclick = () => openVol(false));
+$('#vMusic').oninput = e => { musicVol = e.target.value / 100; applyVol(); $('#vMusicO').textContent = e.target.value; };
+$('#vSfx').oninput = e => { SFX.setVol(e.target.value / 100); $('#vSfxO').textContent = e.target.value; };
+$('#vSfx').onchange = () => SFX.play('pop', 2);
+$('#vMusic').onchange = () => ls.set('eq_vmusic', musicVol);
+$('#vTest').onclick = testMusic;
+$('#vDone').onclick = closeVol;
+$('#volWrap').onclick = e => { if (e.target.id === 'volWrap') closeVol(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#volWrap').hidden) closeVol(); });
 $('#connectSp').onclick = $('#loginSp').onclick = spLogin;
 $('#logoutSp').onclick = () => { ls.del('eq_tok'); ls.del('eq_prof3'); renderHome(); toast('Disconnected'); };
 $('#spPlay').onclick = () => { ls.set('eq_src', 'spotify'); renderHome(); playMine(false); };
