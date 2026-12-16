@@ -972,7 +972,7 @@ function finish() {
   const best = ls.get('eq_best', {}), key = encodeQuiz(QUIZ).slice(0, 200), prevBest = best[key] || 0;
   if (G.score > prevBest) { best[key] = G.score; ls.set('eq_best', best); }
   const myName = $('#sName').value.trim() || QUIZ.myName || '';
-  const url = location.origin + location.pathname + encodeQuiz({ ...QUIZ, name: myName }, { score: G.score, right: right.length, of: played.length });
+  const url = location.origin + location.pathname + '?c' + encodeQuiz({ ...QUIZ, name: myName }, { score: G.score, right: right.length, of: played.length });
   const pal = i => `style="--b:${THEMES[i].bg};--t:${THEMES[i].fg}"`;
   const ratio = played.length ? right.length / played.length : 0;
   const verdict = !played.length ? 'Nothing played.' : ratio === 1 ? 'Flawless.' : ratio >= .7 ? 'Big ears.' : ratio >= .4 ? 'Not bad at all.' : 'Tough round.';
