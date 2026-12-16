@@ -204,7 +204,7 @@ ol{padding-left:20px;margin:6px 0}
   </div>
   <div class="acts">
     <button class="acc big" id="playSp" hidden>Play my quiz</button>
-    <div class="row" id="connectRow"><button class="acc" id="connectSp">Connect Spotify</button><button class="acc" id="openLfm">Use Last.fm</button></div>
+    <div class="row" id="connectRow"><button class="acc" id="connectSp">Connect Spotify</button><button class="acc" id="openLb">Use ListenBrainz</button></div>
     <div class="row"><button class="ghost" id="openGuest">No account</button><button class="ghost" id="openSettings">Settings</button></div>
     <p class="small soft" id="spLine"></p>
   </div>
@@ -220,8 +220,19 @@ ol{padding-left:20px;margin:6px 0}
       <div><label for="sType">Questions</label><select id="sType"><option value="mix" selected>Mixed</option><option value="title">Song title</option><option value="artist">Artist</option><option value="album">Album</option></select></div>
       <div><label for="sName">Nickname for friends</label><input id="sName" maxlength="20" placeholder="optional"></div>
     </div>
-    <h2 id="lfmH">Last.fm</h2>
-    <p class="small">Works with any Last.fm account, including one that records your Spotify listening. Only your public listening history is read: no password, no Spotify app needed.</p>
+    <h2 id="lbH">ListenBrainz</h2>
+    <p class="small">Free and open. Only your public listening history is read: no password, no Spotify app needed. New to it? Create an account at <a href="https://listenbrainz.org" target="_blank" rel="noopener">listenbrainz.org</a>, then connect Spotify under Settings → Connect services, or import your Last.fm or Spotify history.</p>
+    <div id="lbOn" hidden>
+      <p><b id="lbWho"></b></p>
+      <p class="small" id="lbStats"></p>
+      <div class="row" style="margin-top:8px"><button id="lbPlay">Play with ListenBrainz</button><button class="ghost" id="lbRefresh">Refresh my data</button><button class="ghost" id="lbOff">Disconnect</button></div>
+    </div>
+    <div id="lbLogin">
+      <label for="lbUser">ListenBrainz username</label>
+      <div class="row"><input id="lbUser" autocomplete="username" autocapitalize="none" spellcheck="false" style="flex:1 1 200px"><button id="lbGo">Use this account</button></div>
+    </div>
+    <details style="margin-top:14px" id="lfmBox"><summary>Last.fm (needs your own Last.fm Pro API key)</summary>
+    <h2 id="lfmH" style="margin-top:10px">Last.fm</h2>
     <div id="lfmOn" hidden>
       <p><b id="lfmWho"></b></p>
       <p class="small" id="lfmStats"></p>
@@ -231,10 +242,11 @@ ol{padding-left:20px;margin:6px 0}
       <label for="lfmUser">Last.fm username</label>
       <div class="row"><input id="lfmUser" autocomplete="username" autocapitalize="none" spellcheck="false" style="flex:1 1 200px"><button id="lfmGo">Use this account</button></div>
     </div>
-    <details style="margin-top:10px" id="lfmKeyBox"><summary>Last.fm API key</summary>
+    <details style="margin-top:10px" id="lfmKeyBox"><summary>Your Last.fm API key</summary>
       <label for="lfmKey" style="margin-top:8px">API key for this site</label>
       <input id="lfmKey" autocomplete="off" spellcheck="false" placeholder="32-character key">
-      <p class="small">Free from <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api/account/create</a>. Only the API key goes here, never the shared secret.</p>
+      <p class="small">Free from <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api/account/create</a>. Only the API key goes here, never the shared secret. Since December 2026 Last.fm only issues keys to Pro subscribers.</p>
+    </details>
     </details>
     <h2 id="guestH">No account?</h2>
     <label for="artists">Artists you like, comma separated. Leave empty for today's charts.</label>
@@ -331,6 +343,8 @@ const shuffle = (arr, r) => { const a = arr.slice(); for (let i=a.length-1;i>0;i
 const weightedShuffle = (arr, w, r) => arr.map(x => [Math.pow(r(), 1/Math.max(w(x),0.01)), x]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
 const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/ - .*$/,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim();
 const cleanTitle = s => { const c=(s||'').replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mix|live|mono|stereo|deluxe|anniversary|bonus|from )[^\)\]]*[\)\]]/ig,'').replace(/\s+-\s+.*(remaster|version|edit|mix|live|mono|stereo).*$/i,'').trim(); return c || s || ''; };
+const arr = x => Array.isArray(x) ? x : x ? [x] : [];
+const mainArtist = a => (a || '').split(/\s+(?:feat\.?|ft\.?|featuring|&|x|with|vs\.?)\s+|\s*[,;\/]\s*/i)[0].trim() || a;
 const newSeed = () => (crypto.getRandomValues(new Uint16Array(1))[0]) || 1;
 
 /* ---------- sound effects, synthesized live (Web Audio, no files) ---------- */
@@ -540,11 +554,52 @@ async function loadSpotifyProfile(force) {
   return prof;
 }
 
-/* ---------- Last.fm: public listening history by username, with real play counts ---------- */
+/* ---------- ListenBrainz: free, open, no key; public listening history with real play counts ---------- */
+const lbUser = () => ((ls.get('eq_lb', '') || '') + '').trim();
+async function lb(path) {
+  const r = await fetch('https://api.listenbrainz.org' + path);
+  if (r.status === 204) return null;                 // stats not calculated yet for this user/range
+  if (r.status === 404) throw new Error('No ListenBrainz user with that name.');
+  if (r.status === 429) { await sleep(2000); return lb(path); }
+  if (!r.ok) throw new Error('ListenBrainz error ' + r.status);
+  return r.json();
+}
+async function loadLBProfile(user, force) {
+  const cached = ls.get('eq_lbprof', null);
+  if (cached && cached.user === user && !force && Date.now() - cached.at < 6 * 3600e3) return cached;
+  const u = encodeURIComponent(user);
+  const cnt = await lb(`/1/user/${u}/listen-count`);
+  const get = p => lb(p).catch(() => null);
+  const [rm, rh, ra, ah, aa, recent] = await Promise.all([
+    get(`/1/stats/user/${u}/recordings?range=month&count=100`), get(`/1/stats/user/${u}/recordings?range=half_yearly&count=100`),
+    get(`/1/stats/user/${u}/recordings?range=all_time&count=200`),
+    get(`/1/stats/user/${u}/artists?range=half_yearly&count=30`), get(`/1/stats/user/${u}/artists?range=all_time&count=30`),
+    get(`/1/user/${u}/listens?count=100`)
+  ]);
+  const known = new Map(), artists = new Map();
+  const addA = (n, w) => { if (n) artists.set(n, (artists.get(n) || 0) + w); };
+  const add = (title, artist, w) => {
+    if (!title || !artist) return;
+    const k = norm(title) + '|' + norm(artist);
+    const e = known.get(k) || { isrc: '', title, artist, w: 0 };
+    e.w += w; known.set(k, e); addA(mainArtist(artist), w * .3);
+  };
+  const recs = (res, f) => arr(res?.payload?.recordings).forEach(r => add(r.track_name, r.artist_name, f * Math.sqrt(+r.listen_count || 1)));
+  recs(rm, 3); recs(rh, 2); recs(ra, 1.5);
+  arr(recent?.payload?.listens).forEach(l => add(l.track_metadata?.track_name, l.track_metadata?.artist_name, .6));   // repeats add up; covers new accounts with no stats yet
+  const arts = (res, f) => arr(res?.payload?.artists).forEach(a => addA(a.artist_name, f * Math.sqrt(+a.listen_count || 1)));
+  arts(ah, 3); arts(aa, 2);
+  if (!known.size && !artists.size) throw new Error('No listens on this ListenBrainz account yet. Connect Spotify or import your history on listenbrainz.org, then try again.');
+  const prof = { at: Date.now(), src: 'listenbrainz', user, name: user, listens: +cnt?.payload?.count || 0,
+    known: [...known.values()].sort((a, b) => b.w - a.w), artists: [...artists.entries()].sort((a, b) => b[1] - a[1]).map(([n, w]) => ({ n, w })) };
+  ls.set('eq_lbprof', prof);
+  return prof;
+}
+
+/* ---------- Last.fm (optional): needs a Pro API key since December 2026 ---------- */
 const LFM_KEY_DEFAULT = '';
 const lfmKey = () => ((ls.get('eq_lfmkey', '') || '') + '').trim() || LFM_KEY_DEFAULT;
 const lfmUser = () => ((ls.get('eq_lfm', '') || '') + '').trim();
-const arr = x => Array.isArray(x) ? x : x ? [x] : [];
 async function lfm(method, params) {
   const key = lfmKey();
   if (!key) throw new Error('This site needs a Last.fm API key first: add it under Settings → Last.fm API key.');
@@ -628,6 +683,9 @@ async function buildPool(profile, opt, seed) {
   const resolve = async k => {
     let d = k.isrc ? await dz('/track/isrc:' + k.isrc).catch(() => null) : null;
     if (!playable(d)) d = (await dz('/search?q=' + encodeURIComponent(`artist:"${k.artist}" track:"${k.title}"`) + '&limit=1').catch(() => null))?.data?.[0];
+    const ma = mainArtist(k.artist);
+    if (!playable(d) && ma !== k.artist) d = (await dz('/search?q=' + encodeURIComponent(`artist:"${ma}" track:"${cleanTitle(k.title)}"`) + '&limit=1').catch(() => null))?.data?.[0];
+    if (!playable(d)) { const hit = (await dz('/search?q=' + encodeURIComponent(`${ma} ${cleanTitle(k.title)}`) + '&limit=5').catch(() => null))?.data?.find(x => playable(x) && norm(x.artist?.name) === norm(ma)); if (hit) d = hit; }
     return playable(d) ? toT(d, 'k') : null;
   };
   for (let i = 0; gotK < want.k && i < kc.length && i < want.k * 4 + 8; i += 6) {
@@ -903,7 +961,7 @@ function finish() {
     catch { $('#shareUrl').select(); toast('Copy the link below'); }
   };
   $('#replayQuiz').onclick = () => startGame(QUIZ);
-  $('#newQuiz').onclick = () => (PROFILE ? (PROFILE.guest ? playGuest() : PROFILE.src === 'lastfm' ? playLastfm(false) : playMine(false)) : (activeSrc() ? playMy(false) : playGuest()));
+  $('#newQuiz').onclick = () => (PROFILE ? (PROFILE.guest ? playGuest() : (PLAY[PROFILE.src] || playMine)(false)) : playMy(false));
   $('#rHome').onclick = goHome;
 }
 
@@ -932,8 +990,33 @@ async function playLastfm(force) {
     startGame(quiz);
   } catch (e) { loadingError(e); }
 }
-const activeSrc = () => { const sp = !!ls.get('eq_tok', null), lf = !!lfmUser(); if (sp && lf) return ls.get('eq_src', 'spotify') === 'lastfm' ? 'lastfm' : 'spotify'; return lf ? 'lastfm' : sp ? 'spotify' : ''; };
-const playMy = force => activeSrc() === 'lastfm' ? playLastfm(force) : playMine(force);
+async function playLB(force) {
+  startLoading('Reading your listens…');
+  try {
+    setLoad('Reading your ListenBrainz history…', .02);
+    PROFILE = await loadLBProfile(lbUser(), force);
+    renderHome();
+    const quiz = await buildPool(PROFILE, settings(), newSeed());
+    quiz.myName = settings().name;
+    startGame(quiz);
+  } catch (e) { loadingError(e); }
+}
+const SRCS = () => ({ listenbrainz: !!lbUser(), spotify: !!ls.get('eq_tok', null), lastfm: !!lfmUser() && !!lfmKey() });
+const activeSrc = () => { const h = SRCS(), pref = ls.get('eq_src', ''); return h[pref] ? pref : ['listenbrainz', 'spotify', 'lastfm'].find(k => h[k]) || ''; };
+const PLAY = { listenbrainz: playLB, spotify: playMine, lastfm: playLastfm };
+const playMy = force => (PLAY[activeSrc()] || playGuest)(force);
+async function lbConnect() {
+  const user = $('#lbUser').value.trim();
+  if (!user) { toast('Type your ListenBrainz username'); $('#lbUser').focus(); return; }
+  const b = $('#lbGo'); b.disabled = true; b.textContent = 'Checking…';
+  try {
+    await lb(`/1/user/${encodeURIComponent(user)}/listen-count`);
+    if (user !== lbUser()) ls.del('eq_lbprof');
+    ls.set('eq_lb', user); ls.set('eq_src', 'listenbrainz');
+    renderHome(); playLB(false);
+  } catch (e) { toast(e.message); }
+  finally { b.disabled = false; b.textContent = 'Use this account'; }
+}
 async function lfmConnect() {
   const user = $('#lfmUser').value.trim();
   const key = $('#lfmKey').value.trim();
@@ -994,11 +1077,17 @@ function renderHome() {
   $('#lfmStats').textContent = lp && lp.user === lu ? `${lp.known.length} songs and ${lp.artists.length} artists${lp.scrobbles ? ` · ${lp.scrobbles.toLocaleString()} scrobbles` : ''} · updated ${new Date(lp.at).toLocaleString()}` : 'Your history loads when you play.';
   $('#lfmKey').value = ls.get('eq_lfmkey', '') || '';
   $('#lfmKeyBox').hidden = !!LFM_KEY_DEFAULT;
+  if (lfmUser()) $('#lfmBox').open = true;
+  const bu = lbUser(), bp = ls.get('eq_lbprof', null);
+  $('#lbOn').hidden = !bu; $('#lbLogin').hidden = !!bu;
+  $('#lbWho').textContent = bu ? 'Using ' + bu : '';
+  $('#lbStats').textContent = bp && bp.user === bu ? `${bp.known.length} songs and ${bp.artists.length} artists${bp.listens ? ` · ${bp.listens.toLocaleString()} listens` : ''} · updated ${new Date(bp.at).toLocaleString()}` : 'Your history loads when you play.';
   const p = ls.get('eq_prof2', null);
   $('#spWho').textContent = p?.name ? 'Connected as ' + p.name : 'Connected';
   $('#spStats').textContent = p ? `${p.known.length} songs and ${p.artists.length} artists from your history · updated ${new Date(p.at).toLocaleString()}` : 'Your history loads when you play.';
-  const other = src === 'lastfm' && connected ? ' · switch to Spotify in Settings' : src === 'spotify' && lu ? ' · switch to Last.fm in Settings' : '';
-  $('#spLine').textContent = src === 'lastfm' ? `Playing from Last.fm: ${lu}${other}` : src === 'spotify' ? `Playing from Spotify${p?.name ? ': ' + p.name : ''}${other}` : web ? '' : 'Spotify login needs the page opened from its web address.';
+  const n = Object.values(SRCS()).filter(Boolean).length, other = n > 1 ? ' · switch in Settings' : '';
+  const label = { listenbrainz: `ListenBrainz: ${bu}`, spotify: `Spotify${p?.name ? ': ' + p.name : ''}`, lastfm: `Last.fm: ${lu}` }[src];
+  $('#spLine').textContent = src ? `Playing from ${label}${other}` : web ? '' : 'Spotify login needs the page opened from its web address.';
   $$('.diff').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === diff));
 }
 
@@ -1012,7 +1101,12 @@ $('#logoutSp').onclick = () => { ls.del('eq_tok'); ls.del('eq_prof2'); renderHom
 $('#spPlay').onclick = () => { ls.set('eq_src', 'spotify'); renderHome(); playMine(false); };
 $('#refreshSp').onclick = () => { ls.set('eq_src', 'spotify'); playMine(true); };
 $('#playSp').onclick = () => playMy(false);
-$('#openLfm').onclick = () => { openSheet(false); setTimeout(() => { $('#lfmH').scrollIntoView({ block: 'start' }); $('#lfmUser').focus(); }, 380); };
+$('#openLb').onclick = () => { openSheet(false); setTimeout(() => { $('#lbH').scrollIntoView({ block: 'start' }); $('#lbUser').focus(); }, 380); };
+$('#lbGo').onclick = lbConnect;
+$('#lbUser').onkeydown = e => { if (e.key === 'Enter') lbConnect(); };
+$('#lbPlay').onclick = () => { ls.set('eq_src', 'listenbrainz'); renderHome(); playLB(false); };
+$('#lbRefresh').onclick = () => { ls.set('eq_src', 'listenbrainz'); playLB(true); };
+$('#lbOff').onclick = () => { ls.del('eq_lb'); ls.del('eq_lbprof'); if (ls.get('eq_src') === 'listenbrainz') ls.del('eq_src'); renderHome(); toast('ListenBrainz disconnected'); };
 $('#lfmGo').onclick = lfmConnect;
 $('#lfmUser').onkeydown = e => { if (e.key === 'Enter') lfmConnect(); };
 $('#lfmKey').onchange = e => { ls.set('eq_lfmkey', e.target.value.trim()); };
