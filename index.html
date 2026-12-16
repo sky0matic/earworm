@@ -768,7 +768,9 @@ async function buildPool(profile, opt, seed) {
   leftovers.forEach(addD);
   const ans = shuffle(answers, r).slice(0, n);
   rememberAsked(ans);
-  return { seed, clip: opt.clip, types: opt.types, diff: opt.diff, ans, dis, name: opt.name, score: '' };
+  const made = { seed, clip: opt.clip, types: opt.types, diff: opt.diff, ans, dis, name: opt.name, score: '', own: true };
+  rememberMade(made);
+  return made;
 }
 
 /* ---------- share links: the whole quiz, packed into the URL hash ---------- */
@@ -873,13 +875,25 @@ const pre = new Audio(); pre.preload = 'auto';
 const TIME_MS = () => (QUIZ?.clip || 20) * 1000;
 const AUTO_MS = 4000;
 const CATNAME = { k: 'Yours', a: 'Deep cut', d: 'Discovery' };
+// Quizzes made in this browser are remembered, so the maker keeps "Yours" when reopening their own link
+const quizKey = q => { let h = 2166136261; for (const ch of (q.seed & 0xffff) + ':' + q.ans.map(t => t.id).join(',')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+const rememberMade = q => { const k = quizKey(q), l = (ls.get('eq_made', []) || []).filter(x => x !== k); ls.set('eq_made', l.concat(k).slice(-200)); };
+const isMade = q => (ls.get('eq_made', []) || []).includes(quizKey(q));
+const theirs = () => QUIZ && QUIZ.own === false;
+const catName = c => theirs() && c === 'k' ? 'Theirs' : CATNAME[c] || '';
+function catLegend() {
+  if (!theirs()) return 'Yours: from your history · Deep cuts: more by artists you play · Discovery: artists related to yours';
+  const n = (QUIZ.name || '').trim();
+  return n ? `Theirs: from ${esc(n)}'s history · Deep cuts: more by artists ${esc(n)} plays · Discovery: artists related to ${esc(n)}'s`
+           : 'Theirs: from their history · Deep cuts: more by artists they play · Discovery: artists related to theirs';
+}
 
 async function startGame(quiz) {
   QUIZ = quiz;
   clearTimeout(storyT);
   G = { qs: makeQuestions(quiz), i: 0, score: 0, streak: 0, best: 0, res: [] };
   G.imgs = quiz.ans.filter(t => t.cover).map(t => { const im = new Image(); im.decoding = 'async'; im.src = t.cover; return im; });
-  history.replaceState(null, '', location.pathname + encodeQuiz(quiz, quiz.score ? { score: quiz.score, right: (quiz.right || '').split('-')[0], of: (quiz.right || '').split('-')[1] } : null));
+  history.replaceState(null, '', location.pathname + encodeQuiz(quiz, quiz.score !== '' && quiz.score != null ? { score: quiz.score, right: (quiz.right || '').split('-')[0], of: (quiz.right || '').split('-')[1] } : null));
   $('#segs').innerHTML = G.qs.map(() => '<i><b></b></i>').join('');
   if (!ls.get('eq_vset', false)) await openVol(true);
   const first = G.qs.find(q => q.t.preview); if (first) { audio.src = first.t.preview; audio.load(); }
@@ -903,7 +917,7 @@ function nextQ() {
   if (G.i > 0) SFX.play('swoosh');
   $$('#segs i').forEach((s, j) => { s.className = j < G.i ? 'done' : ''; s.firstChild.style.width = ''; });
   $('#qNum').textContent = `Song ${G.i + 1} of ${G.qs.length}`;
-  $('#qCat').textContent = CATNAME[q.t.cat] || ''; $('#qCat').className = 'tag ' + q.t.cat;
+  $('#qCat').textContent = catName(q.t.cat); $('#qCat').className = 'tag ' + q.t.cat;
   $('#qText').textContent = PROMPT[q.type];
   $('#score').textContent = G.score;
   $('#disc').className = 'disc'; $('#cover').removeAttribute('src');
@@ -1041,13 +1055,13 @@ function finish() {
   cards.push(`<div class="story" data-auto="1" ${pal(0)}><div class="kicker">${esc(verdict)} You scored</div><div class="huge" data-count="${G.score}">0</div><div class="big">${right.length} of ${played.length} right</div><div class="deco"></div></div>`);
   if (fastest) cards.push(`<div class="story" data-auto="1" ${pal(1)}><div class="kicker">Your fastest ear</div>${fastest.q.t.cover ? `<img class="cov" src="${esc(fastest.q.t.cover)}" alt="">` : ''}<div class="big">${esc(fastest.q.t.title)}</div><div class="kicker">${esc(fastest.q.t.artist)} · in ${(fastest.ms / 1000).toFixed(1)} s</div></div>`);
   if (G.best > 1) cards.push(`<div class="story" data-auto="1" ${pal(4)}><div class="kicker">Longest streak</div><div class="huge">${G.best}</div><div class="big">in a row</div><div class="deco"></div></div>`);
-  if (cats.length) cards.push(`<div class="story" data-auto="1" ${pal(2)}><div class="kicker">How well do you know…</div><div class="cats">${cats.map(x => `<div class="cat"><span>${CATNAME[x.c]}</span><div class="tr"><b data-w="${x.ok / x.n * 100}"></b></div><span>${x.ok}/${x.n}</span></div>`).join('')}</div><div class="small">Yours: from your history · Deep cuts: more by artists you play · Discovery: artists related to yours</div></div>`);
-  if (QUIZ.score) {
+  if (cats.length) cards.push(`<div class="story" data-auto="1" ${pal(2)}><div class="kicker">How well do you know…</div><div class="cats">${cats.map(x => `<div class="cat"><span>${catName(x.c)}</span><div class="tr"><b data-w="${x.ok / x.n * 100}"></b></div><span>${x.ok}/${x.n}</span></div>`).join('')}</div><div class="small">${catLegend()}</div></div>`);
+  if (QUIZ.score !== '' && QUIZ.score != null) {
     const who = QUIZ.name || 'Your friend', win = G.score > QUIZ.score, tie = G.score === QUIZ.score;
     cards.push(`<div class="story" data-auto="1" ${pal(win ? 6 : 3)}><div class="kicker">${esc(who)} scored ${QUIZ.score}</div><div class="big">${win ? 'You win!' : tie ? 'Dead heat.' : `${esc(who)} wins this one.`}</div><div class="kicker">You: ${G.score}</div></div>`);
   } else if (prevBest) cards.push(`<div class="story" data-auto="1" ${pal(3)}><div class="kicker">Your best on this quiz</div><div class="huge">${Math.max(prevBest, G.score)}</div></div>`);
   cards.push(`<div class="story list" ${pal(7)}><div class="big">All the songs</div><ul class="recap">${res.map((r, i) => { const t = r.q.t, q = encodeURIComponent(`${t.title} ${t.artist}`);
-    return `<li><img src="${esc(t.cover)}" alt=""><div><b>${esc(t.title || 'Unavailable')}</b> <span class="tag ${t.cat}">${CATNAME[t.cat] || ''}</span><br><span class="small">${esc(t.artist)}</span><br><span class="small"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Open in Spotify</a> · <a href="#" data-p="${i}">▶ Listen</a></span></div><span class="p ${r.pts ? '' : 'z'}">${r.skipped ? '–' : (r.pts ? '+' + r.pts : '0')}</span></li>`; }).join('')}</ul></div>`);
+    return `<li><img src="${esc(t.cover)}" alt=""><div><b>${esc(t.title || 'Unavailable')}</b> <span class="tag ${t.cat}">${catName(t.cat)}</span><br><span class="small">${esc(t.artist)}</span><br><span class="small"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Open in Spotify</a> · <a href="#" data-p="${i}">▶ Listen</a></span></div><span class="p ${r.pts ? '' : 'z'}">${r.skipped ? '–' : (r.pts ? '+' + r.pts : '0')}</span></li>`; }).join('')}</ul></div>`);
   cards.push(`<div class="story" ${pal(5)}><div class="big">Think a friend can beat ${G.score}?</div><div class="kicker">Same songs, same questions, same starting points.</div><div class="row"><button class="acc" id="shareBtn">Copy challenge link</button><button class="ghost" id="replayQuiz">Replay</button></div><div class="row"><button class="ghost" id="newQuiz">New quiz</button><button class="ghost" id="rHome">Home</button></div><input id="shareUrl" readonly aria-label="Challenge link" value="${esc(url)}"></div>`);
   $('#stories').innerHTML = cards.join('');
   $('#rsegs').innerHTML = cards.map(() => '<i><b></b></i>').join('');
@@ -1147,12 +1161,13 @@ async function openShared(hash) {
   if (!q) return false;
   startLoading('Someone sent you a quiz…');
   try {
-    QUIZ = await hydrate(q);
+    const own = isMade(q);
+    QUIZ = await hydrate(q); QUIZ.own = own;
     if (!QUIZ.ans.some(t => !t.missing && t.preview)) throw new Error('None of the songs in this link are available right now.');
     $('#readyInfo').textContent = `${QUIZ.ans.length} songs · ${QUIZ.diff} · up to ${QUIZ.clip} s each · ${({ mix: 'mixed questions', title: 'name the song', artist: 'name the artist', album: 'name the album' })[QUIZ.types]}`;
     const ct = $('#chalText');
-    ct.hidden = !QUIZ.score;
-    if (QUIZ.score) ct.textContent = `${QUIZ.name || 'A friend'} scored ${QUIZ.score}${QUIZ.right ? ' (' + QUIZ.right.replace('-', '/') + ')' : ''}. Your turn.`;
+    ct.hidden = QUIZ.score === '' || QUIZ.score == null;
+    if (!ct.hidden) ct.textContent = `${QUIZ.name || 'A friend'} scored ${QUIZ.score}${QUIZ.right ? ' (' + QUIZ.right.replace('-', '/') + ')' : ''}. Your turn.`;
     show('ready', 3);
   } catch (e) { loadingError(e); }
   return true;
