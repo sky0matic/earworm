@@ -659,8 +659,16 @@ function trackProgress(lo, hi) {
   const h = setInterval(() => { const tot = DZ.total - tot0, d = DZ.done - start; if (tot) $('#loadBar').style.width = Math.round((lo + (hi - lo) * d / tot) * 100) + '%'; }, 150);
   return () => clearInterval(h);
 }
+// Variety: remember the songs recent quizzes asked, so new quizzes reach further into your history.
+const songKey = t => norm(t.title) + '|' + norm(mainArtist(t.artist));
+const recentAsked = () => new Set(ls.get('eq_recent', []) || []);
+function rememberAsked(tracks) {
+  const keys = tracks.map(songKey), old = (ls.get('eq_recent', []) || []).filter(k => !keys.includes(k));
+  ls.set('eq_recent', old.concat(keys).slice(-80));
+}
 async function buildPool(profile, opt, seed) {
   const r = mulberry32(seed), n = opt.rounds, D = DIFF[opt.diff] || DIFF.normal;
+  const asked = recentAsked(), fresh = t => asked.has(songKey(t)) ? .08 : 1;
   const knownKeys = new Set(profile.known.map(k => norm(k.title) + '|' + norm(k.artist)));
   const myArtists = new Set(profile.artists.map(a => norm(a.n)));
   const want = { k: profile.known.length ? Math.round(n * D.mix.k) : 0, d: Math.round(n * D.mix.d) };
@@ -668,7 +676,7 @@ async function buildPool(profile, opt, seed) {
 
   setLoad('Finding your artists…', .05);
   let stop = trackProgress(.05, .4);
-  const pickArtists = weightedShuffle(profile.artists.slice(0, D.artistPool), a => a.w, r).slice(0, D.artists);
+  const pickArtists = weightedShuffle(profile.artists.slice(0, D.artistPool), a => Math.sqrt(a.w), r).slice(0, D.artists);
   const dzArtists = (await Promise.all(pickArtists.map(a => dz('/search/artist?q=' + encodeURIComponent(a.n) + '&limit=1').then(x => x.data?.[0]).catch(() => null)))).filter(Boolean);
   const artistTracks = (await Promise.all(dzArtists.map(a => dz(`/artist/${a.id}/top?limit=${D.artistTop}`).then(x => x.data || []).catch(() => [])))).flat().filter(playable).map(d => toT(d, 'a'));
   artistTracks.forEach(t => { if (knownKeys.has(norm(t.title) + '|' + norm(t.artist))) t.cat = 'k'; });
@@ -679,7 +687,7 @@ async function buildPool(profile, opt, seed) {
   const answers = [], used = new Set(), usedTitle = new Set(), spare = [];
   const take = t => { if (!t) return false; const k = norm(t.title) + '|' + norm(t.artist); if (used.has(t.id) || usedTitle.has(k)) return false; used.add(t.id); usedTitle.add(k); answers.push(t); return true; };
   let gotK = 0;
-  const kc = weightedShuffle(profile.known.slice(0, D.knownTop), k => k.w, r);
+  const kc = weightedShuffle(profile.known.slice(0, D.knownTop), k => Math.sqrt(k.w) * fresh(k), r);
   const resolve = async k => {
     let d = k.isrc ? await dz('/track/isrc:' + k.isrc).catch(() => null) : null;
     if (!playable(d)) d = (await dz('/search?q=' + encodeURIComponent(`artist:"${k.artist}" track:"${k.title}"`) + '&limit=1').catch(() => null))?.data?.[0];
@@ -692,11 +700,11 @@ async function buildPool(profile, opt, seed) {
     const found = await Promise.all(kc.slice(i, i + 6).map(resolve));
     found.forEach(t => { if (!t) return; if (gotK < want.k && take(t)) gotK++; else spare.push(t); });
   }
-  for (const t of shuffle(artistTracks.filter(t => t.cat === 'k'), r)) { if (gotK >= want.k) break; if (take(t)) gotK++; }
+  for (const t of weightedShuffle(artistTracks.filter(t => t.cat === 'k'), fresh, r)) { if (gotK >= want.k) break; if (take(t)) gotK++; }
   stop();
 
   let gotA = 0;
-  for (const t of shuffle(artistTracks.filter(t => t.cat === 'a'), r)) { if (gotA >= want.a + (want.k - gotK)) break; if (take(t)) gotA++; }
+  for (const t of weightedShuffle(artistTracks.filter(t => t.cat === 'a'), fresh, r)) { if (gotA >= want.a + (want.k - gotK)) break; if (take(t)) gotA++; }
 
   const discTracks = [];
   if (want.d > 0 && dzArtists.length) {
@@ -725,7 +733,9 @@ async function buildPool(profile, opt, seed) {
   const addD = t => { if (!dset.has(t.id) && dis.length < nDis) { dset.add(t.id); dis.push(t); } };
   if (D.same) answers.forEach(a => leftovers.filter(t => t.artist === a.artist).slice(0, 1).forEach(addD));
   leftovers.forEach(addD);
-  return { seed, clip: opt.clip, types: opt.types, diff: opt.diff, ans: shuffle(answers, r).slice(0, n), dis, name: opt.name, score: '' };
+  const ans = shuffle(answers, r).slice(0, n);
+  rememberAsked(ans);
+  return { seed, clip: opt.clip, types: opt.types, diff: opt.diff, ans, dis, name: opt.name, score: '' };
 }
 
 /* ---------- share links: the whole quiz, packed into the URL hash ---------- */
@@ -798,6 +808,7 @@ async function startGame(quiz) {
   QUIZ = quiz;
   clearTimeout(storyT);
   G = { qs: makeQuestions(quiz), i: 0, score: 0, streak: 0, best: 0, res: [] };
+  G.imgs = quiz.ans.filter(t => t.cover).map(t => { const im = new Image(); im.decoding = 'async'; im.src = t.cover; return im; });
   history.replaceState(null, '', location.pathname + encodeQuiz(quiz, quiz.score ? { score: quiz.score, right: (quiz.right || '').split('-')[0], of: (quiz.right || '').split('-')[1] } : null));
   $('#segs').innerHTML = G.qs.map(() => '<i><b></b></i>').join('');
   const first = G.qs.find(q => q.t.preview); if (first) { audio.src = first.t.preview; audio.load(); }
@@ -825,6 +836,7 @@ function nextQ() {
   $('#qText').textContent = PROMPT[q.type];
   $('#score').textContent = G.score;
   $('#disc').className = 'disc'; $('#cover').removeAttribute('src');
+  if (q.t.cover) $('#cover').src = q.t.cover;   // loads hidden while the song plays
   setRev(false);
   $('#tapPlay').hidden = true; $('#replay').hidden = false; $('#nextBtn').hidden = true;
   $('#ptsNow').textContent = '+' + Math.round(1000 * mult()); $('#listenT').textContent = 'Loading…';
@@ -886,8 +898,15 @@ function answer(i) {
   $$('#segs i')[G.i].className = 'done';
   $('#score').textContent = G.score;
   const t = c.q.t;
-  if (t.cover) $('#cover').src = t.cover;
-  $('#disc').classList.add('reveal');
+  const img = $('#cover'), idx = G.i;
+  let shown = false;
+  const rev = () => { if (shown) return; shown = true; if (G.i === idx && G.cur === c) { $('#disc').classList.add('reveal'); autoNext(AUTO_MS); } };
+  if (!t.cover || (img.complete && img.naturalWidth)) rev();
+  else {
+    img.addEventListener('load', () => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(rev), { once: true });
+    img.addEventListener('error', () => { img.removeAttribute('src'); rev(); }, { once: true });
+    setTimeout(rev, 2500);   // never hold the game up for a slow cover
+  }
   setRev(true); $('#replay').hidden = true; $('#tapPlay').hidden = true;
   $('#fb').textContent = ok ? `+${pts}` : (i < 0 ? "Time's up" : 'Nope');
   $('#rTitle').textContent = t.title;
@@ -895,7 +914,6 @@ function answer(i) {
   if (ok) burst(btns[c.q.answer]);
   SFX.play(ok ? 'right' : i < 0 ? 'timeup' : 'wrong');
   audio.play().catch(() => {});
-  autoNext(AUTO_MS);
 }
 
 /* ---------- results: tap-through stories ---------- */
