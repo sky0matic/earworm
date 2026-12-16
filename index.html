@@ -4,105 +4,167 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Earworm — the music quiz from your own listening</title>
+<meta name="description" content="Hear a song from your own listening, name it before the points run out. Share the exact same quiz with a friend by link.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0c0a14;--panel:#17132a;--line:#2b2546;--ink:#f3f0ff;--dim:#a49dc4;--acc:#1ed760;--hot:#ff4f8b;--warn:#ffb020}
+:root{--bg:#121212;--fg:#ffffff;--acc:#1ed760;--ink:#121212;--disp:"Unbounded","Arial Black",sans-serif}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#3a1d63 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#0f4d35 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;min-height:100vh}
-main{max-width:860px;margin:0 auto;padding:24px 16px 64px}
-h1,h2,.big{font-family:"Archivo Black",Inter,sans-serif;font-weight:400;line-height:1.05;margin:0}
-h1{font-size:clamp(40px,8vw,72px);letter-spacing:-1px}
-h1 span{color:var(--acc)}
-h2{font-size:clamp(24px,4vw,34px);margin-bottom:12px}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:hidden;transition:background-color .7s ease,color .7s ease}
+main{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:20px 18px 80px}
+h1,h2,h3,.disp{font-family:var(--disp);font-weight:900;line-height:1;margin:0;letter-spacing:-.02em}
 p{margin:.4em 0}
-a{color:var(--acc)}
-.dim{color:var(--dim)}.small{font-size:13px}
-.card{background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;backdrop-filter:blur(6px)}
+a{color:inherit;text-underline-offset:3px}
+.small{font-size:13px}.soft{opacity:.75}
+button{font:700 16px Inter,sans-serif;border:0;border-radius:999px;padding:14px 24px;cursor:pointer;background:var(--fg);color:var(--bg);min-height:48px;transition:transform .15s cubic-bezier(.3,1.6,.5,1),filter .15s}
+button:hover{transform:scale(1.04)}button:active{transform:scale(.96)}
+button.ghost{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 2px var(--fg)}
+button.acc{background:var(--acc);color:var(--ink)}
+button:disabled{opacity:.4;cursor:default;transform:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+input,select,textarea{width:100%;font:16px Inter,sans-serif;color:var(--fg);background:rgba(0,0,0,.25);border:2px solid color-mix(in srgb,var(--fg) 30%,transparent);border-radius:14px;padding:11px 14px}
+select option{color:#111}
+textarea{min-height:60px;resize:vertical}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:5px;opacity:.85}
+code{background:rgba(0,0,0,.3);padding:2px 7px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
-label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
-input,select,textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:#0e0b1c;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-textarea{min-height:64px;resize:vertical}
-button{font:600 16px Inter,sans-serif;border:0;border-radius:999px;padding:12px 22px;cursor:pointer;background:var(--acc);color:#04140a;min-height:44px;transition:transform .08s,filter .15s}
-button:hover{filter:brightness(1.1)}button:active{transform:scale(.97)}
-button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-button.hot{background:var(--hot);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
-code{background:#0e0b1c;padding:2px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
-details summary{cursor:pointer;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.err{background:#ff4632;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600}
+.screen{animation:enter .6s cubic-bezier(.2,.9,.3,1) both}
+@keyframes enter{from{opacity:0;transform:translateY(30px)}}
+
+/* floating shapes */
+#shapes{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#shapes span{position:absolute;transform:translate(-50%,-50%) rotate(var(--r));animation:pop .9s cubic-bezier(.2,1.5,.4,1) both,drift var(--d) ease-in-out .9s infinite alternate;background:var(--c)}
+#shapes .dot{border-radius:50%}
+#shapes .ring{border-radius:50%;background:transparent;border:clamp(14px,3vw,30px) solid var(--c)}
+#shapes .pill{border-radius:999px}
+#shapes .star{clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+#shapes .burst{clip-path:polygon(50% 0,60% 30%,93% 25%,70% 50%,93% 75%,60% 70%,50% 100%,40% 70%,7% 75%,30% 50%,7% 25%,40% 30%)}
+#shapes .half{border-radius:999px 999px 0 0}
+@keyframes pop{from{transform:translate(-50%,-50%) rotate(var(--r)) scale(0)}}
+@keyframes drift{from{transform:translate(-50%,-50%) rotate(var(--r))}to{transform:translate(calc(-50% + 18px),calc(-50% - 22px)) rotate(calc(var(--r) + 35deg)) scale(1.07)}}
+
+/* home */
+.hero{min-height:min(72vh,640px);display:flex;flex-direction:column;justify-content:center;gap:18px;padding:30px 0}
+.logo{font-size:clamp(64px,17vw,168px);line-height:.86}
+.logo span{display:block;animation:slam .8s cubic-bezier(.2,1.4,.4,1) both}
+.logo span:nth-child(2){color:var(--acc);animation-delay:.12s;padding-left:.35em}
+@keyframes slam{from{opacity:0;transform:translateY(60px) rotate(-6deg) scale(.8)}}
+.lead{font-size:clamp(18px,2.6vw,22px);max-width:34ch;font-weight:600}
+.block{border-radius:28px;padding:24px;margin:18px 0;background:var(--b,rgba(255,255,255,.08));color:var(--t,var(--fg));--fg:var(--t)}
+.block h2{font-size:clamp(24px,4.2vw,36px);margin-bottom:14px}
+.b1{--b:#2d46b9;--t:#f5f37a}.b2{--b:#c8f45a;--t:#14142b}.b3{--b:#ff6ec7;--t:#14142b}.b4{--b:#ff4632;--t:#fff}
+.block button{background:var(--t);color:var(--b)}
+.block button.ghost{background:transparent;color:var(--t);box-shadow:inset 0 0 0 2px var(--t)}
+.block input,.block select,.block textarea{color:var(--t);border-color:color-mix(in srgb,var(--t) 35%,transparent);background:rgba(0,0,0,.12)}
+.diffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.diff{text-align:left;border-radius:20px;padding:16px;background:rgba(0,0,0,.14);color:var(--t);box-shadow:none;display:block;height:auto}
+.diff b{display:block;font-family:var(--disp);font-size:22px;margin-bottom:4px}
+.diff span{font-weight:500;font-size:14px;opacity:.85}
+.diff[aria-pressed=true]{background:var(--t);color:var(--b)}
+.tag{display:inline-block;font-size:12px;font-weight:800;padding:4px 11px;border-radius:999px;background:var(--fg);color:var(--bg);text-transform:none}
+.tag.k{background:#c8f45a;color:#14142b}.tag.a{background:#ffd23f;color:#14142b}.tag.d{background:#ff6ec7;color:#14142b}
+details summary{cursor:pointer;font-weight:600}
 ol{padding-left:20px}
-.hero{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;margin:12px 0 8px}
-.eq{display:flex;gap:6px;align-items:flex-end;height:90px}
-.eq i{display:block;width:14px;border-radius:4px;background:linear-gradient(var(--hot),var(--acc));animation:eq 1s ease-in-out infinite alternate}
-.eq i:nth-child(2){animation-delay:-.3s}.eq i:nth-child(3){animation-delay:-.6s}.eq i:nth-child(4){animation-delay:-.15s}.eq i:nth-child(5){animation-delay:-.45s}
-.eq.off i{animation-play-state:paused;opacity:.4}
-@keyframes eq{from{height:15%}to{height:100%}}
-.status{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#2b2546;color:var(--dim)}
-.pill.k{background:#123d27;color:#7ff0a9}.pill.a{background:#3d2a12;color:#ffc86b}.pill.d{background:#3d1228;color:#ff9cc0}
+
+/* loading + countdown */
+.center{min-height:80vh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:16px}
+.loadT{font-size:clamp(34px,7vw,64px);max-width:12ch}
+.prog{width:100%;height:14px;border-radius:99px;background:color-mix(in srgb,var(--fg) 20%,transparent);overflow:hidden}
+.prog b{display:block;height:100%;width:0;background:var(--fg);border-radius:99px;transition:width .3s}
+.cnum{font-family:var(--disp);font-weight:900;font-size:clamp(160px,40vw,360px);line-height:.9;animation:cpop .6s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes cpop{from{transform:scale(.2) rotate(-20deg);opacity:0}}
+
 /* game */
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.score{font-family:"Archivo Black";font-size:28px}
-.bar{height:10px;background:#0e0b1c;border-radius:99px;overflow:hidden;margin:14px 0}
-.bar b{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--hot),var(--warn),var(--acc));transform-origin:left;transition:none}
-.stage{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin:8px 0 18px}
-.disc{width:120px;height:120px;border-radius:50%;background:repeating-radial-gradient(circle,#1a1530 0 3px,#221c3c 3px 5px);display:grid;place-items:center;position:relative;overflow:hidden;box-shadow:0 0 0 4px #2b2546}
-.disc img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;opacity:0;transition:opacity .4s}
-.disc.reveal img{opacity:1}
-.disc::after{content:"";width:22px;height:22px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 6px var(--acc);position:relative;z-index:1}
-.disc.reveal::after{display:none}
-.disc.spin{animation:spin 2.4s linear infinite}
+.segs{display:flex;gap:5px;margin-bottom:16px}
+.segs i{flex:1;height:5px;border-radius:3px;background:color-mix(in srgb,var(--fg) 28%,transparent);overflow:hidden}
+.segs i b{display:block;height:100%;width:0;background:var(--fg)}
+.segs i.done b{width:100%}
+.ghead{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.score{font-family:var(--disp);font-size:26px}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(16px,4vw,36px);align-items:center;margin:22px 0}
+.disc{width:clamp(130px,26vw,220px);aspect-ratio:1;border-radius:50%;position:relative;background:repeating-radial-gradient(circle,#111 0 2px,#1d1d1d 2px 5px);box-shadow:0 18px 40px rgba(0,0,0,.35);display:grid;place-items:center;overflow:hidden}
+.disc .lbl{width:38%;aspect-ratio:1;border-radius:50%;background:var(--acc);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:24% 0;z-index:1}
+.disc .lbl i{width:9%;background:var(--ink);border-radius:2px;height:20%;animation:eqb .5s ease-in-out infinite alternate;animation-play-state:paused}
+.disc .lbl i:nth-child(2){animation-delay:-.2s}.disc .lbl i:nth-child(3){animation-delay:-.35s}.disc .lbl i:nth-child(4){animation-delay:-.1s}
+@keyframes eqb{to{height:100%}}
+.disc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.2);transition:opacity .5s,transform .6s cubic-bezier(.2,1.3,.4,1)}
+.disc.playing{animation:spin 3s linear infinite}
+.disc.playing .lbl i{animation-play-state:running}
+.disc.reveal{animation:none;border-radius:22px;transition:border-radius .5s}
+.disc.reveal img{opacity:1;transform:none}
+.disc.reveal .lbl{display:none}
 @keyframes spin{to{transform:rotate(360deg)}}
-.q{font-family:"Archivo Black";font-size:clamp(22px,4vw,32px)}
-.live{font-size:14px;color:var(--dim)}.live b{color:var(--acc);font-size:20px}
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px}
-.opt{background:#1d1836;color:var(--ink);border:2px solid var(--line);border-radius:14px;text-align:left;padding:14px 16px;font-weight:600;display:flex;gap:12px;align-items:center;min-height:64px}
-.opt kbd{font:600 12px Inter;background:#0e0b1c;border-radius:6px;padding:2px 7px;color:var(--dim)}
-.opt.good{border-color:var(--acc);background:#123d27}
-.opt.bad{border-color:var(--hot);background:#3d1228}
-.reveal-box{margin-top:16px}
-.feedback{font-family:"Archivo Black";font-size:26px}
-.feedback.good{color:var(--acc)}.feedback.bad{color:var(--hot)}
-/* results */
-.total{font-family:"Archivo Black";font-size:clamp(48px,10vw,88px);color:var(--acc);line-height:1}
-.recap{list-style:none;padding:0;margin:0;display:grid;gap:8px}
-.recap li{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;background:#1d1836;border-radius:12px;padding:8px}
-.recap img{width:56px;height:56px;border-radius:8px;object-fit:cover;background:#2b2546}
+.qnum{font-weight:800;opacity:.8}
+.q{font-size:clamp(28px,5.5vw,52px);margin:6px 0 12px}
+.live{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.live b{font-family:var(--disp);font-size:clamp(30px,5vw,44px);color:var(--fg)}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.opt{display:flex;gap:14px;align-items:center;text-align:left;border-radius:22px;padding:18px 20px;min-height:70px;font-size:18px;background:var(--fg);color:var(--bg);animation:optin .5s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i) * 70ms)}
+.opt kbd{font:800 13px Inter;border-radius:8px;padding:3px 8px;background:color-mix(in srgb,var(--bg) 18%,transparent)}
+.opt.good{background:var(--acc);color:var(--ink);transform:scale(1.03);opacity:1}
+.opt.bad{animation:shake .4s;opacity:.6;text-decoration:line-through}
+.opt.dim{opacity:.35}
+@keyframes optin{from{opacity:0;transform:translateY(24px) scale(.9)}}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+.reveal{margin-top:20px;display:grid;gap:10px;animation:enter .5s both}
+.fb{font-family:var(--disp);font-size:clamp(44px,10vw,88px);line-height:1;animation:cpop .5s cubic-bezier(.2,1.6,.4,1) both}
+.rtitle{font-family:var(--disp);font-size:clamp(20px,3.4vw,28px)}
+.burstbox{position:fixed;inset:0;pointer-events:none;z-index:5}
+.burstbox i{position:absolute;left:var(--x);top:var(--y);width:14px;height:14px;border-radius:var(--br);background:var(--c);animation:fly .9s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes fly{to{transform:translate(var(--dx),var(--dy)) rotate(540deg) scale(.3);opacity:0}}
+
+/* results story */
+.story{min-height:86vh;border-radius:32px;margin:0 0 18px;padding:clamp(24px,6vw,56px);display:flex;flex-direction:column;justify-content:center;gap:14px;background:var(--b);color:var(--t);position:relative;overflow:hidden;--fg:var(--t)}
+.story>*{opacity:0;transform:translateY(40px);transition:opacity .6s,transform .7s cubic-bezier(.2,1.3,.4,1)}
+.story.in>*{opacity:1;transform:none}
+.story.in>*:nth-child(2){transition-delay:.12s}.story.in>*:nth-child(3){transition-delay:.24s}.story.in>*:nth-child(4){transition-delay:.36s}.story.in>*:nth-child(5){transition-delay:.48s}
+.story .kicker{font-weight:800;font-size:clamp(18px,3vw,24px)}
+.story .huge{font-family:var(--disp);font-weight:900;font-size:clamp(80px,22vw,220px);line-height:.85}
+.story .big{font-family:var(--disp);font-weight:900;font-size:clamp(32px,7vw,64px);line-height:.95}
+.story .deco{position:absolute;right:-60px;bottom:-60px;width:260px;height:260px;border-radius:50%;background:var(--t);opacity:.12;transform:none!important}
+.story img.cov{width:min(260px,60vw);aspect-ratio:1;border-radius:18px;object-fit:cover;box-shadow:0 20px 40px rgba(0,0,0,.3)}
+.story button{background:var(--t);color:var(--b)}
+.story button.ghost{background:transparent;color:var(--t);box-shadow:inset 0 0 0 2px var(--t)}
+.story input{color:var(--t);border-color:color-mix(in srgb,var(--t) 35%,transparent)}
+.cats{display:grid;gap:14px;width:100%}
+.cat{display:grid;grid-template-columns:8.5em 1fr 3.5em;gap:12px;align-items:center;font-weight:800}
+.cat .tr{height:26px;border-radius:99px;background:color-mix(in srgb,var(--t) 18%,transparent);overflow:hidden}
+.cat .tr b{display:block;height:100%;width:0;background:var(--t);border-radius:99px;transition:width 1.2s cubic-bezier(.2,1,.3,1) .5s}
+.recap{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.recap li{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:14px;align-items:center;background:rgba(255,255,255,.07);border-radius:18px;padding:10px}
+.recap img{width:60px;height:60px;border-radius:10px;object-fit:cover;background:rgba(255,255,255,.1)}
 .recap img[src=""]{visibility:hidden}
-.recap .pts{font-weight:800;text-align:right}
-.recap .pts.z{color:var(--hot)}
-.challenge{border-color:var(--hot);background:#2a1230}
-.progress{height:6px;background:#0e0b1c;border-radius:99px;overflow:hidden;margin-top:12px}
-.progress b{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#f3f0ff;color:#0c0a14;padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw}
-#toast.on{opacity:1}
-.err{color:#ff9cc0}
-@media(max-width:560px){.hero{grid-template-columns:1fr}.eq{height:50px}.stage{grid-template-columns:1fr;justify-items:center;text-align:center}}
-@media(prefers-reduced-motion:reduce){.eq i,.disc.spin{animation:none}}
+.recap .p{font-family:var(--disp);font-size:18px}
+.recap .p.z{opacity:.45}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#fff;color:#111;padding:12px 20px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:.3s;z-index:10;max-width:90vw}
+#toast.on{opacity:1;transform:translateX(-50%)}
+@media(max-width:600px){.stage{grid-template-columns:1fr;justify-items:center;text-align:center}.live{justify-content:center}.stage .row{justify-content:center}.cat{grid-template-columns:6.5em 1fr 3em;font-size:14px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.story>*{opacity:1;transform:none}}
 </style>
 </head>
 <body>
+<div id="shapes" aria-hidden="true"></div>
 <main>
 
 <!-- HOME -->
 <section id="home" class="screen">
   <div class="hero">
-    <div>
-      <h1>Ear<span>worm</span></h1>
-      <p class="dim">Short clips from your own listening, mixed with songs you might like. Name the song, the artist or the album. The song keeps playing, but every second you listen costs points.</p>
-    </div>
-    <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <h1 class="logo"><span>Ear</span><span>worm</span></h1>
+    <p class="lead">Your music, a few seconds at a time. Name it before the points drain away.</p>
+    <div class="row"><button class="acc" id="playSp" hidden>Play my quiz</button><a href="#setup" class="small" id="jump">Set up</a></div>
   </div>
 
-  <div class="card" id="spCard">
+  <div class="block b1" id="setup">
     <h2>Your Spotify</h2>
     <div id="spConnected" hidden>
-      <div class="status"><span class="pill k">Connected</span><span id="spWho"></span></div>
-      <p class="dim small" id="spStats"></p>
+      <p><b id="spWho">Connected</b></p>
+      <p class="small soft" id="spStats"></p>
       <div class="row" style="margin-top:12px">
-        <button id="playSp">Play my quiz</button>
+        <button id="playSp2">Play my quiz</button>
         <button class="ghost" id="refreshSp">Refresh my data</button>
         <button class="ghost" id="logoutSp">Disconnect</button>
       </div>
@@ -110,103 +172,96 @@ ol{padding-left:20px}
     <div id="spLogin">
       <label for="cid">Spotify Client ID</label>
       <div class="row"><input id="cid" placeholder="Paste your app's Client ID" autocomplete="off" style="flex:1 1 260px"><button id="loginSp">Connect Spotify</button></div>
-      <details style="margin-top:10px"><summary>How to get a Client ID (2 minutes, free)</summary>
+      <details style="margin-top:12px"><summary>How to get a Client ID</summary>
         <ol class="small">
-          <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and click <b>Create app</b>.</li>
-          <li>Add this exact Redirect URI: <code id="redir"></code></li>
-          <li>Tick <b>Web API</b>, save, then copy the <b>Client ID</b> here.</li>
-          <li>Apps start in development mode: only accounts added under <b>User Management</b> can log in. Friends you send a quiz link to don't need Spotify at all.</li>
+          <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and create an app.</li>
+          <li>Redirect URI: <code id="redir"></code></li>
+          <li>Tick Web API, save, copy the Client ID here.</li>
+          <li>In development mode only accounts under User Management can log in. Friends with a quiz link don't need Spotify.</li>
         </ol>
-        <p class="small dim">Your login stays in this browser. Nothing is sent anywhere except Spotify (your history) and Deezer's public API (audio previews).</p>
       </details>
     </div>
   </div>
 
-  <div class="card">
-    <h2>No Spotify? Pick artists</h2>
-    <label for="artists">Artists you like, comma separated (leave empty for today's charts)</label>
-    <textarea id="artists" placeholder="Daft Punk, Billie Eilish, Arctic Monkeys"></textarea>
-    <div class="row" style="margin-top:10px"><button id="playGuest" class="ghost">Play with these artists</button></div>
-  </div>
-
-  <div class="card">
-    <h2>Settings</h2>
-    <div class="grid2">
-      <div><label for="sRounds">Rounds</label><select id="sRounds"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
-      <div><label for="sWin">Listening time</label><select id="sWin"><option value="10">10 s, quick</option><option value="20" selected>20 s</option><option value="30">30 s, the whole preview</option></select></div>
+  <div class="block b2">
+    <h2>How hard?</h2>
+    <div class="diffs" id="diffs">
+      <button class="diff" data-d="easy" aria-pressed="false"><b>Easy</b><span>Your most-played songs and the big hits of your favourite artists.</span></button>
+      <button class="diff" data-d="normal" aria-pressed="true"><b>Normal</b><span>Mostly songs you play a lot, some other songs by your artists, a few discoveries.</span></button>
+      <button class="diff" data-d="hard" aria-pressed="false"><b>Hard</b><span>Everything you've played, deep cuts, discoveries, and tricky same-artist choices.</span></button>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div><label for="sRounds">Songs</label><select id="sRounds"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></div>
+      <div><label for="sWin">Listening time</label><select id="sWin"><option value="10">10 s, quick</option><option value="20" selected>20 s</option><option value="30">30 s, whole preview</option></select></div>
       <div><label for="sType">Questions</label><select id="sType"><option value="mix" selected>Mixed</option><option value="title">Song title</option><option value="artist">Artist</option><option value="album">Album</option></select></div>
-      <div><label for="sMix">Song mix</label><select id="sMix"><option value="mine">Mostly my songs</option><option value="bal" selected>Balanced</option><option value="explore">Explorer</option></select></div>
-      <div><label for="sName">Your nickname (shown to friends)</label><input id="sName" maxlength="20" placeholder="optional"></div>
+      <div><label for="sName">Nickname for friends</label><input id="sName" maxlength="20" placeholder="optional"></div>
     </div>
   </div>
-  <p class="small dim">Song mix: <span class="pill k">Yours</span> songs from your history · <span class="pill a">Deep cut</span> other songs by artists you play · <span class="pill d">Discovery</span> artists related to yours.</p>
+
+  <div class="block b3">
+    <h2>No Spotify?</h2>
+    <label for="artists">Artists you like, comma separated. Leave empty for today's charts.</label>
+    <textarea id="artists" placeholder="Daft Punk, Billie Eilish, Arctic Monkeys"></textarea>
+    <div class="row" style="margin-top:12px"><button id="playGuest">Play with these artists</button></div>
+  </div>
+  <p class="small soft">Song tags: <span class="tag k">Yours</span> from your history · <span class="tag a">Deep cut</span> more by artists you play · <span class="tag d">Discovery</span> artists related to yours. Audio: Deezer's public 30-second previews.</p>
 </section>
 
 <!-- LOADING -->
-<section id="loading" class="screen" hidden>
-  <div class="card">
-    <h2 id="loadTitle">Building your quiz…</h2>
-    <p class="dim" id="loadMsg">Starting</p>
-    <div class="progress"><b id="loadBar"></b></div>
-    <p class="err" id="loadErr"></p>
-    <button class="ghost" id="loadBack" hidden>Back</button>
-  </div>
+<section id="loading" class="screen center" hidden>
+  <h2 class="loadT" id="loadTitle">Digging through your crates…</h2>
+  <p id="loadMsg" class="soft">Starting</p>
+  <div class="prog"><b id="loadBar"></b></div>
+  <p class="err" id="loadErr" hidden></p>
+  <button class="ghost" id="loadBack" hidden>Back</button>
 </section>
 
 <!-- READY (shared link) -->
-<section id="ready" class="screen" hidden>
-  <div class="hero">
-    <div><h1>Ear<span>worm</span></h1><p class="dim" id="readyInfo"></p></div>
-    <div class="eq off" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-  </div>
-  <div class="card challenge" id="chalBox" hidden><h2 id="chalText"></h2><p class="dim">Same songs, same questions, same starting points. The song keeps playing, but the longer you listen the fewer points you get.</p></div>
-  <div class="row"><button id="startBtn">Start the quiz</button><button class="ghost" id="homeBtn">Make my own</button></div>
+<section id="ready" class="screen center" hidden>
+  <h1 class="logo" style="font-size:clamp(56px,13vw,120px)"><span>Ear</span><span>worm</span></h1>
+  <h2 id="chalText" style="font-size:clamp(28px,6vw,52px);max-width:16ch" hidden></h2>
+  <p class="lead" id="readyInfo"></p>
+  <div class="row"><button class="acc" id="startBtn">Start</button><button class="ghost" id="homeBtn">Make my own</button></div>
+</section>
+
+<!-- COUNTDOWN -->
+<section id="count" class="screen center" hidden style="align-items:center">
+  <div class="cnum" id="cnum">3</div>
+  <p class="lead" id="ctxt" style="text-align:center"></p>
 </section>
 
 <!-- GAME -->
 <section id="game" class="screen" hidden>
-  <div class="top">
-    <span class="pill" id="qNum"></span>
-    <span class="pill" id="qCat"></span>
-    <span class="score" id="score">0</span>
-  </div>
-  <div class="bar"><b id="timer"></b></div>
+  <div class="segs" id="segs"></div>
+  <div class="ghead"><span class="tag" id="qCat"></span><span class="score" id="score">0</span></div>
   <div class="stage">
-    <div class="disc" id="disc"><img id="cover" alt=""></div>
+    <div class="disc" id="disc"><img id="cover" alt=""><div class="lbl"><i></i><i></i><i></i><i></i></div></div>
     <div>
-      <div class="q" id="qText"></div>
-      <div class="live" id="live"></div>
-      <div class="row" style="margin-top:8px">
-        <button class="ghost" id="replay">↺ From the top <span class="small dim">(space)</span></button>
-        <button class="hot" id="tapPlay" hidden>▶ Tap to play</button>
+      <div class="qnum" id="qNum"></div>
+      <h2 class="q" id="qText"></h2>
+      <div class="live"><b id="ptsNow"></b><span id="listenT" class="soft"></span></div>
+      <div class="row" style="margin-top:12px">
+        <button class="ghost" id="replay">↺ From the top</button>
+        <button class="acc" id="tapPlay" hidden>▶ Tap to play</button>
       </div>
     </div>
   </div>
   <div class="opts" id="opts"></div>
-  <div class="reveal-box" id="revealBox" hidden>
-    <div class="feedback" id="fb"></div>
-    <p id="revealText"></p>
-    <div class="row"><button id="nextBtn">Next <span class="small">(enter)</span></button></div>
+  <div class="reveal" id="revealBox" hidden>
+    <div class="fb" id="fb"></div>
+    <div id="revealText"></div>
+    <div class="row"><button class="acc" id="nextBtn">Next</button></div>
   </div>
 </section>
 
 <!-- RESULTS -->
 <section id="results" class="screen" hidden>
-  <p class="dim">Final score</p>
-  <div class="total" id="rTotal">0</div>
-  <p id="rLine"></p>
-  <div class="card challenge" id="rChal" hidden></div>
-  <div class="row" style="margin:16px 0">
-    <button id="shareBtn">Copy challenge link</button>
-    <button class="ghost" id="replayQuiz">Replay this quiz</button>
-    <button class="ghost" id="newQuiz">New quiz</button>
-    <button class="ghost" id="rHome">Home</button>
-  </div>
-  <input id="shareUrl" readonly aria-label="Challenge link">
-  <h2 style="margin-top:24px">The songs</h2>
+  <div id="stories"></div>
+  <h2 style="font-size:32px;margin:30px 0 14px">All the songs</h2>
   <ul class="recap" id="recap"></ul>
 </section>
 
+<div class="burstbox" id="burst"></div>
 <div id="toast" role="status"></div>
 </main>
 
@@ -216,7 +271,7 @@ ol{padding-left:20px}
 const $ = s => document.querySelector(s);
 const ls = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const show = id => { document.querySelectorAll('.screen').forEach(e => e.hidden = e.id !== id); scrollTo(0,0); };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const toast = msg => { const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('on'),2600); };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -225,6 +280,40 @@ const weightedShuffle = (arr, w, r) => arr.map(x => [Math.pow(r(), 1/Math.max(w(
 const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/ - .*$/,'').replace(/&/g,'and').replace(/[^a-z0-9]+/g,' ').trim();
 const cleanTitle = s => { const c=(s||'').replace(/\s*[\(\[][^\)\]]*(remaster|version|edit|mix|live|mono|stereo|deluxe|anniversary|bonus|from )[^\)\]]*[\)\]]/ig,'').replace(/\s+-\s+.*(remaster|version|edit|mix|live|mono|stereo).*$/i,'').trim(); return c || s || ''; };
 const newSeed = () => (crypto.getRandomValues(new Uint16Array(1))[0]) || 1;
+
+/* ---------- look: colour themes + floating shapes ---------- */
+const THEMES = [
+  { bg:'#2d46b9', fg:'#f5f37a', acc:'#ff6ec7', ink:'#14142b' },
+  { bg:'#ff4632', fg:'#14142b', acc:'#c8f45a', ink:'#14142b' },
+  { bg:'#c8f45a', fg:'#14142b', acc:'#7c3aed', ink:'#ffffff' },
+  { bg:'#ff6ec7', fg:'#14142b', acc:'#ffd23f', ink:'#14142b' },
+  { bg:'#7c3aed', fg:'#ffffff', acc:'#c8f45a', ink:'#14142b' },
+  { bg:'#ffd23f', fg:'#14142b', acc:'#ff4632', ink:'#ffffff' },
+  { bg:'#0d7a5f', fg:'#ffffff', acc:'#ffd23f', ink:'#14142b' },
+  { bg:'#14142b', fg:'#ffffff', acc:'#1ed760', ink:'#14142b' },
+];
+let themeN = 0;
+function theme(i, seed) {
+  const t = THEMES[((i % THEMES.length) + THEMES.length) % THEMES.length], s = document.documentElement.style;
+  s.setProperty('--bg', t.bg); s.setProperty('--fg', t.fg); s.setProperty('--acc', t.acc); s.setProperty('--ink', t.ink);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.bg);
+  const r = mulberry32(seed ?? (Date.now() & 0xffff)), kinds = ['dot', 'ring', 'pill', 'star', 'burst', 'half'];
+  const scale = Math.min(1, innerWidth / 900) * .7 + .3;
+  $('#shapes').innerHTML = Array.from({ length: 6 }, (_, i) => {
+    const k = kinds[Math.floor(r() * kinds.length)], w = (110 + r() * 240) * scale;
+    const h = k === 'pill' ? w * .38 : k === 'half' ? w / 2 : w;
+    const side = i % 4, x = side % 2 ? 82 + r() * 26 : -8 + r() * 24, y = side < 2 ? -6 + r() * 30 : 62 + r() * 44;
+    return `<span class="${k}" style="width:${w|0}px;height:${h|0}px;left:${x}%;top:${y}%;--r:${(r()*360)|0}deg;--d:${(7+r()*7).toFixed(1)}s;--c:${r() < .65 ? 'var(--acc)' : 'var(--fg)'};animation-delay:${(i*.08).toFixed(2)}s,${(.9+i*.08).toFixed(2)}s"></span>`;
+  }).join('');
+}
+const show = (id, th) => { document.querySelectorAll('.screen').forEach(e => e.hidden = e.id !== id); if (th !== undefined) theme(th); scrollTo(0, 0); };
+function burst(el) {
+  if (reduced) return;
+  const b = el.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+  $('#burst').innerHTML = Array.from({ length: 22 }, (_, i) => { const a = i / 22 * Math.PI * 2, d = 90 + Math.random() * 160;
+    return `<i style="--x:${cx}px;--y:${cy}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;--c:${['var(--acc)', 'var(--fg)', '#fff'][i % 3]};--br:${i % 2 ? '50%' : '3px'}"></i>`; }).join('');
+  setTimeout(() => $('#burst').innerHTML = '', 1000);
+}
 
 /* ---------- Deezer (public JSONP API: previews + metadata, no login) ---------- */
 let jsonpN = 0;
@@ -240,10 +329,7 @@ const realJsonp = path => new Promise((res, rej) => {
 });
 const jsonp = window.__jsonp || realJsonp;
 const DZ = { q: [], busy: 0, last: 0, timer: 0, done: 0, total: 0 };
-function dz(path) {
-  DZ.total++;
-  return new Promise((res, rej) => { DZ.q.push({ path, res, rej, tries: 0 }); pump(); });
-}
+function dz(path) { DZ.total++; return new Promise((res, rej) => { DZ.q.push({ path, res, rej, tries: 0 }); pump(); }); }
 function pump() {
   if (DZ.timer || DZ.busy >= 6 || !DZ.q.length) return;
   const wait = DZ.last + 110 - Date.now();
@@ -252,17 +338,15 @@ function pump() {
   const job = DZ.q.shift(); DZ.busy++;
   jsonp(job.path).then(async d => {
     if (d && d.error) {
-      if (d.error.code === 4 && job.tries++ < 3) { await sleep(1500); DZ.q.push(job); return; } // quota
+      if (d.error.code === 4 && job.tries++ < 3) { await sleep(1500); DZ.q.push(job); return; }
       throw new Error(d.error.message || 'Deezer error');
     }
     DZ.done++; job.res(d);
   }).catch(e => { DZ.done++; job.rej(e); }).finally(() => { DZ.busy--; pump(); });
   pump();
 }
-const toT = (d, cat) => d && d.id ? ({
-  id: d.id, title: cleanTitle(d.title_short || d.title), artist: d.artist?.name || '', album: cleanTitle(d.album?.title || ''),
-  cover: d.album?.cover_medium || d.album?.cover || '', preview: d.preview || '', cat
-}) : null;
+const toT = (d, cat) => d && d.id ? ({ id: d.id, title: cleanTitle(d.title_short || d.title), artist: d.artist?.name || '', album: cleanTitle(d.album?.title || ''),
+  cover: d.album?.cover_big || d.album?.cover_medium || d.album?.cover || '', preview: d.preview || '', cat }) : null;
 const playable = d => d && d.id && d.preview && d.readable !== false;
 
 /* ---------- Spotify (PKCE, all in the browser) ---------- */
@@ -270,11 +354,10 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 const SCOPES = 'user-top-read user-read-recently-played user-library-read';
 const randStr = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[x % 62]).join('');
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-
 async function spLogin() {
   const cid = $('#cid').value.trim();
   if (!cid) return toast('Paste your Spotify Client ID first');
-  if (!crypto.subtle) return toast('Open this page over https or http://127.0.0.1 to log in');
+  if (!crypto.subtle) return toast('Open this page over https to log in');
   ls.set('eq_cid', cid);
   const v = randStr(64), st = randStr(16);
   ls.set('eq_ver', v); ls.set('eq_state', st);
@@ -296,8 +379,7 @@ async function spHandleRedirect() {
   if (p.get('state') !== ls.get('eq_state')) return toast('Login state mismatch, try again');
   try {
     await tokenReq({ grant_type: 'authorization_code', code: p.get('code'), redirect_uri: REDIRECT, client_id: ls.get('eq_cid'), code_verifier: ls.get('eq_ver') });
-    ls.del('eq_profile');
-    toast('Spotify connected');
+    ls.del('eq_prof2'); toast('Spotify connected');
   } catch (e) { toast('Login failed: ' + e.message); }
 }
 async function spToken() {
@@ -321,8 +403,9 @@ async function sp(path, tries = 0) {
   if (!r.ok) throw new Error('Spotify error ' + r.status);
   return r.json();
 }
+// Spotify shares no play counts, but its top lists are ranked by how much you listen: rank 1 weighs far more than rank 50.
 async function loadSpotifyProfile(force) {
-  const cached = ls.get('eq_profile', null);
+  const cached = ls.get('eq_prof2', null);
   if (cached && !force && Date.now() - cached.at < 6 * 3600e3) return cached;
   let firstErr = null;
   const get = p => sp(p).catch(e => { firstErr = firstErr || e; return null; });
@@ -337,87 +420,86 @@ async function loadSpotifyProfile(force) {
     if (!t || !t.id || t.type === 'episode') return;
     const k = norm(t.name) + '|' + norm(t.artists?.[0]?.name);
     const e = known.get(k) || { isrc: t.external_ids?.isrc || '', title: t.name, artist: t.artists?.[0]?.name || '', w: 0 };
-    e.w += w; known.set(k, e); addArtist(e.artist, w * 0.5);
+    e.w += w; known.set(k, e); addArtist(e.artist, w * 0.3);
   };
-  s?.items?.forEach(t => add(t, 4)); m?.items?.forEach(t => add(t, 3)); l?.items?.forEach(t => add(t, 2));
-  rec?.items?.forEach(i => add(i.track, 1.5)); saved?.items?.forEach(i => add(i.track, 1.5));
+  const ranked = (list, top) => list?.items?.forEach((t, i) => add(t, top * Math.pow(1 - i / 55, 2)));
+  ranked(s, 10); ranked(m, 10); ranked(l, 8);
+  rec?.items?.forEach(i => add(i.track, 1));        // repeated recent plays add up
+  saved?.items?.forEach(i => add(i.track, 1.5));
   ta?.items?.forEach((a, i) => addArtist(a.name, 30 - i)); tal?.items?.forEach((a, i) => addArtist(a.name, 20 - i * 0.6));
   if (!known.size && !artists.size) throw firstErr || new Error('No listening data found on this Spotify account yet');
-  const prof = { at: Date.now(), name: me?.display_name || '', known: [...known.values()], artists: [...artists.entries()].sort((a, b) => b[1] - a[1]).map(([n, w]) => ({ n, w })) };
-  ls.set('eq_profile', prof);
+  const prof = { at: Date.now(), name: me?.display_name || '', known: [...known.values()].sort((a, b) => b.w - a.w), artists: [...artists.entries()].sort((a, b) => b[1] - a[1]).map(([n, w]) => ({ n, w })) };
+  ls.set('eq_prof2', prof);
   return prof;
 }
 
-/* ---------- building a quiz ---------- */
-const MIX = { mine: { k: .8, a: .1, d: .1 }, bal: { k: .5, a: .25, d: .25 }, explore: { k: .2, a: .3, d: .5 } };
-const settings = () => ({ rounds: +$('#sRounds').value, clip: +$('#sWin').value || 20, types: $('#sType').value, mix: $('#sMix').value, name: $('#sName').value.trim().slice(0, 20) });
+/* ---------- difficulty ---------- */
+const DIFF = {
+  easy:   { mix: { k: .85, a: .15, d: 0 },   knownTop: 25,  artistPool: 8,  artists: 6,  artistTop: 5,  same: 0, types: [.45, .45, .10] },
+  normal: { mix: { k: .65, a: .25, d: .10 }, knownTop: 80,  artistPool: 15, artists: 8,  artistTop: 10, same: 1, types: [.40, .35, .25] },
+  hard:   { mix: { k: .35, a: .35, d: .30 }, knownTop: 1e9, artistPool: 30, artists: 10, artistTop: 25, same: 2, types: [1/3, 1/3, 1/3] },
+};
+const DIFFS = ['easy', 'normal', 'hard'];
+let diff = DIFFS.includes(ls.get('eq_diff')) ? ls.get('eq_diff') : 'normal';
+const settings = () => ({ rounds: +$('#sRounds').value, clip: +$('#sWin').value || 20, types: $('#sType').value, diff, name: $('#sName').value.trim().slice(0, 20) });
 
+/* ---------- building a quiz ---------- */
 function setLoad(msg, frac) { $('#loadMsg').textContent = msg; if (frac != null) $('#loadBar').style.width = Math.round(frac * 100) + '%'; }
 function trackProgress(lo, hi) {
   const start = DZ.done, tot0 = DZ.total;
   const h = setInterval(() => { const tot = DZ.total - tot0, d = DZ.done - start; if (tot) $('#loadBar').style.width = Math.round((lo + (hi - lo) * d / tot) * 100) + '%'; }, 150);
   return () => clearInterval(h);
 }
-
 async function buildPool(profile, opt, seed) {
-  const r = mulberry32(seed), n = opt.rounds;
+  const r = mulberry32(seed), n = opt.rounds, D = DIFF[opt.diff] || DIFF.normal;
   const knownKeys = new Set(profile.known.map(k => norm(k.title) + '|' + norm(k.artist)));
   const myArtists = new Set(profile.artists.map(a => norm(a.n)));
-  const mix = MIX[opt.mix] || MIX.bal;
-  const want = { k: profile.known.length ? Math.round(n * mix.k) : 0, d: Math.round(n * mix.d) };
+  const want = { k: profile.known.length ? Math.round(n * D.mix.k) : 0, d: Math.round(n * D.mix.d) };
   want.a = Math.max(0, n - want.k - want.d);
-  if (!profile.known.length) { want.a = Math.ceil(n * .5); want.d = n - want.a; }
 
-  // 1) artists you play -> Deezer artist + their top tracks
   setLoad('Finding your artists…', .05);
   let stop = trackProgress(.05, .4);
-  const pickArtists = weightedShuffle(profile.artists.slice(0, 30), a => a.w, r).slice(0, 8);
+  const pickArtists = weightedShuffle(profile.artists.slice(0, D.artistPool), a => a.w, r).slice(0, D.artists);
   const dzArtists = (await Promise.all(pickArtists.map(a => dz('/search/artist?q=' + encodeURIComponent(a.n) + '&limit=1').then(x => x.data?.[0]).catch(() => null)))).filter(Boolean);
-  const artistTracks = (await Promise.all(dzArtists.map(a => dz(`/artist/${a.id}/top?limit=25`).then(x => x.data || []).catch(() => [])))).flat().filter(playable).map(d => toT(d, 'a'));
+  const artistTracks = (await Promise.all(dzArtists.map(a => dz(`/artist/${a.id}/top?limit=${D.artistTop}`).then(x => x.data || []).catch(() => [])))).flat().filter(playable).map(d => toT(d, 'a'));
+  artistTracks.forEach(t => { if (knownKeys.has(norm(t.title) + '|' + norm(t.artist))) t.cat = 'k'; });
   stop();
 
-  // 2) your own songs, matched precisely by ISRC
-  setLoad('Matching your songs…', .4);
+  setLoad('Matching the songs you play most…', .4);
   stop = trackProgress(.4, .7);
-  const answers = [], used = new Set(), usedTitle = new Set();
+  const answers = [], used = new Set(), usedTitle = new Set(), spare = [];
   const take = t => { if (!t) return false; const k = norm(t.title) + '|' + norm(t.artist); if (used.has(t.id) || usedTitle.has(k)) return false; used.add(t.id); usedTitle.add(k); answers.push(t); return true; };
   let gotK = 0;
-  const kc = weightedShuffle(profile.known, k => k.w, r);
-  for (let i = 0; i < kc.length && gotK < want.k; i += Math.max(1, want.k - gotK)) {
-    const batch = kc.slice(i, i + Math.max(1, want.k - gotK));
-    const found = await Promise.all(batch.map(async k => {
-      let d = k.isrc ? await dz('/track/isrc:' + k.isrc).catch(() => null) : null;
-      if (!playable(d)) d = (await dz('/search?q=' + encodeURIComponent(`artist:"${k.artist}" track:"${k.title}"`) + '&limit=1').catch(() => null))?.data?.[0];
-      return playable(d) ? toT(d, 'k') : null;
-    }));
-    found.forEach(t => { if (t && gotK < want.k && take(t)) gotK++; });
-    if (i > want.k * 4) break;
+  const kc = weightedShuffle(profile.known.slice(0, D.knownTop), k => k.w, r);
+  const resolve = async k => {
+    let d = k.isrc ? await dz('/track/isrc:' + k.isrc).catch(() => null) : null;
+    if (!playable(d)) d = (await dz('/search?q=' + encodeURIComponent(`artist:"${k.artist}" track:"${k.title}"`) + '&limit=1').catch(() => null))?.data?.[0];
+    return playable(d) ? toT(d, 'k') : null;
+  };
+  for (let i = 0; gotK < want.k && i < kc.length && i < want.k * 4 + 8; i += 6) {
+    const found = await Promise.all(kc.slice(i, i + 6).map(resolve));
+    found.forEach(t => { if (!t) return; if (gotK < want.k && take(t)) gotK++; else spare.push(t); });
   }
-  // artist top tracks you've actually played also count as "yours"
-  artistTracks.forEach(t => { if (knownKeys.has(norm(t.title) + '|' + norm(t.artist))) t.cat = 'k'; });
   for (const t of shuffle(artistTracks.filter(t => t.cat === 'k'), r)) { if (gotK >= want.k) break; if (take(t)) gotK++; }
   stop();
 
-  // 3) deep cuts by your artists
   let gotA = 0;
   for (const t of shuffle(artistTracks.filter(t => t.cat === 'a'), r)) { if (gotA >= want.a + (want.k - gotK)) break; if (take(t)) gotA++; }
 
-  // 4) discovery: related artists you don't play
-  setLoad('Looking for songs you might like…', .7);
-  stop = trackProgress(.7, .95);
   const discTracks = [];
   if (want.d > 0 && dzArtists.length) {
+    setLoad('Looking for songs you might like…', .7);
+    stop = trackProgress(.7, .95);
     const rel = (await Promise.all(shuffle(dzArtists, r).slice(0, 4).map(a => dz(`/artist/${a.id}/related?limit=15`).then(x => x.data || []).catch(() => [])))).flat();
     const seen = new Set();
     const fresh = shuffle(rel.filter(a => !myArtists.has(norm(a.name)) && !seen.has(a.id) && seen.add(a.id)), r).slice(0, want.d + 3);
     const tops = await Promise.all(fresh.map(a => dz(`/artist/${a.id}/top?limit=5`).then(x => (x.data || []).filter(playable).map(d => toT(d, 'd'))).catch(() => [])));
     let gotD = 0;
     tops.forEach(list => { const l = shuffle(list, r); if (l[0] && gotD < want.d && take(l[0])) gotD++; discTracks.push(...l.slice(1)); });
+    stop();
   }
-  stop();
 
-  // 5) fill any gap (also covers guest mode with no artists found)
-  let leftovers = shuffle([...artistTracks, ...discTracks].filter(t => !used.has(t.id)), r);
+  let leftovers = shuffle([...spare, ...artistTracks, ...discTracks].filter(t => !used.has(t.id)), r);
   if (answers.length < n) {
     setLoad('Topping up from the charts…', .95);
     const chart = (await dz('/chart/0/tracks?limit=100').then(x => x.data || []).catch(() => [])).filter(playable).map(d => toT(d, 'a'));
@@ -427,23 +509,20 @@ async function buildPool(profile, opt, seed) {
   }
   if (answers.length < 3) throw new Error('Could not find enough playable songs. Try other artists, or check that api.deezer.com is reachable.');
 
-  // distractors: same-artist songs first (makes title/album questions honest), then random
-  const dis = [], dset = new Set();
-  const addD = t => { if (!dset.has(t.id)) { dset.add(t.id); dis.push(t); } };
-  answers.forEach(a => leftovers.filter(t => t.artist === a.artist).slice(0, 2).forEach(addD));
-  const nDis = Math.max(Math.ceil(n / 2), 10 - n);
-  leftovers.forEach(t => { if (dis.length < nDis) addD(t); });
-  return { seed, clip: opt.clip, types: opt.types, ans: shuffle(answers, r).slice(0, n), dis: dis.slice(0, nDis), name: opt.name, score: '' };
+  const nDis = Math.max(Math.ceil(n / 2), 10 - n), dis = [], dset = new Set();
+  const addD = t => { if (!dset.has(t.id) && dis.length < nDis) { dset.add(t.id); dis.push(t); } };
+  if (D.same) answers.forEach(a => leftovers.filter(t => t.artist === a.artist).slice(0, 1).forEach(addD));
+  leftovers.forEach(addD);
+  return { seed, clip: opt.clip, types: opt.types, diff: opt.diff, ans: shuffle(answers, r).slice(0, n), dis, name: opt.name, score: '' };
 }
 
-/* ---------- seed links: the whole quiz lives in the URL hash ---------- */
-// Compact binary link: version, seed, settings, song categories, Deezer ids (varints), optional score + nickname, base64url.
+/* ---------- share links: the whole quiz, packed into the URL hash ---------- */
 const TYPES = ['mix', 'title', 'artist', 'album'], CATS = ['k', 'a', 'd'];
 const b64e = u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 function encodeQuiz(q, withScore) {
   const b = [], vi = x => { x = Math.max(0, Math.floor(+x || 0)); while (x >= 128) { b.push((x % 128) | 128); x = Math.floor(x / 128); } b.push(x); };
-  vi(2); vi(q.seed & 0xffff); vi(Math.max(0, TYPES.indexOf(q.types))); vi(q.clip); vi(q.ans.length);
+  vi(3); vi(q.seed & 0xffff); vi(Math.max(0, TYPES.indexOf(q.types))); vi(q.clip); vi(Math.max(0, DIFFS.indexOf(q.diff))); vi(q.ans.length);
   for (let i = 0; i < q.ans.length; i += 4) { let byte = 0; for (let j = 0; j < 4; j++) byte |= Math.max(0, CATS.indexOf(q.ans[i + j]?.cat)) << (j * 2); b.push(byte); }
   q.ans.forEach(t => vi(t.id)); vi(q.dis.length); q.dis.forEach(t => vi(t.id));
   if (withScore) { vi(withScore.score); vi(withScore.right); vi(withScore.of); const nm = new TextEncoder().encode(q.name || '').slice(0, 40); vi(nm.length); b.push(...nm); }
@@ -454,8 +533,9 @@ function decodeQuiz(hash) {
     const m = hash.match(/^#w([A-Za-z0-9_-]+)$/); if (!m) return null;
     const u = b64d(m[1]); let p = 0;
     const vi = () => { let x = 0, mul = 1, c; do { if (p >= u.length) throw 0; c = u[p++]; x += (c & 127) * mul; mul *= 128; } while (c & 128); return x; };
-    if (vi() !== 2) return null;
+    const ver = vi(); if (ver !== 2 && ver !== 3) return null;
     const q = { seed: vi(), types: TYPES[vi()] || 'mix', clip: Math.min(30, Math.max(5, vi())), name: '', score: '' };
+    q.diff = ver === 3 ? DIFFS[vi()] || 'normal' : 'hard';
     const n = vi(); if (!n || n > 50) return null;
     const cats = []; for (let i = 0; i < n; i += 4) { const byte = u[p++]; for (let j = 0; j < 4 && i + j < n; j++) cats.push(CATS[(byte >> (j * 2)) & 3] || 'a'); }
     q.ans = cats.map(cat => ({ id: vi(), cat }));
@@ -474,83 +554,93 @@ async function hydrate(q) {
   return { ...q, ans, dis };
 }
 
-/* ---------- questions: deterministic from seed + pool ---------- */
-const PROMPT = { title: 'Name this song', artist: 'Who is the artist?', album: 'Which album is it from?' };
+/* ---------- questions: deterministic from seed + songs ---------- */
+const PROMPT = { title: 'Name this song', artist: 'Who is it?', album: 'Which album?' };
 function makeQuestions(q) {
-  const r = mulberry32((q.seed ^ 0x9e3779b9) >>> 0);
+  const r = mulberry32((q.seed ^ 0x9e3779b9) >>> 0), D = DIFF[q.diff] || DIFF.hard;
   const all = [...q.ans, ...q.dis].filter(t => !t.missing);
   return q.ans.map(t => {
-    const kinds = q.types === 'mix' ? ['title', 'artist', 'album'] : [q.types];
-    let type = kinds[Math.floor(r() * kinds.length)];
+    let type = q.types;
+    if (type === 'mix') { const x = r(); type = x < D.types[0] ? 'title' : x < D.types[0] + D.types[1] ? 'artist' : 'album'; }
     if (q.types === 'mix' && type === 'album' && (!t.album || norm(t.album) === norm(t.title))) type = 'title';
     const key = x => norm(x[type]);
     const cands = all.filter(x => x.id !== t.id && key(x) && key(x) !== key(t));
     const same = shuffle(cands.filter(x => x.artist === t.artist), r), other = shuffle(cands.filter(x => x.artist !== t.artist), r);
-    const ordered = type === 'artist' ? other : [...same.slice(0, 2), ...other, ...same.slice(2)];
+    const ordered = type === 'artist' ? other : [...same.slice(0, D.same), ...other, ...same.slice(D.same)];
     const picks = [], seen = new Set([key(t)]);
     for (const x of ordered) { if (picks.length >= 3) break; if (!seen.has(key(x))) { seen.add(key(x)); picks.push(x[type]); } }
     const choices = shuffle([t[type], ...picks], r);
-    const offset = Math.floor(r() * Math.max(1, 30 - q.clip));
-    return { t, type, choices, answer: choices.indexOf(t[type]), offset };
+    return { t, type, choices, answer: choices.indexOf(t[type]), offset: Math.floor(r() * Math.max(1, 30 - q.clip)) };
   });
 }
 
 /* ---------- game ---------- */
-const TIME_MS = () => (QUIZ?.clip || 20) * 1000;
 let G = null, QUIZ = null, PROFILE = null;
 const audio = new Audio(); audio.preload = 'auto';
-let pre = new Audio(); pre.preload = 'auto';
+const pre = new Audio(); pre.preload = 'auto';
+const TIME_MS = () => (QUIZ?.clip || 20) * 1000;
+const CATNAME = { k: 'Yours', a: 'Deep cut', d: 'Discovery' };
 
-function startGame(quiz) {
+async function startGame(quiz) {
   QUIZ = quiz;
-  G = { qs: makeQuestions(quiz), i: 0, score: 0, streak: 0, res: [] };
+  G = { qs: makeQuestions(quiz), i: 0, score: 0, streak: 0, best: 0, res: [] };
   history.replaceState(null, '', location.pathname + encodeQuiz(quiz, quiz.score ? { score: quiz.score, right: (quiz.right || '').split('-')[0], of: (quiz.right || '').split('-')[1] } : null));
-  show('game');
-  nextQ();
+  $('#segs').innerHTML = G.qs.map(() => '<i><b></b></i>').join('');
+  const first = G.qs.find(q => q.t.preview); if (first) { audio.src = first.t.preview; audio.load(); }
+  show('count');
+  $('#ctxt').textContent = `${G.qs.length} songs · ${quiz.diff} · up to ${quiz.clip} s each`;
+  for (const n of [3, 2, 1]) {
+    theme(themeN++, n * 7);
+    const c = $('#cnum'); c.textContent = n; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = '';
+    await sleep(reduced ? 300 : 650);
+  }
+  show('game'); nextQ();
 }
 function nextQ() {
   if (G.i >= G.qs.length) return finish();
   const q = G.qs[G.i];
   G.cur = { q, start: 0, answered: false, raf: 0 };
-  $('#qNum').textContent = `${G.i + 1} / ${G.qs.length}`;
-  const catName = { k: 'Yours', a: 'Deep cut', d: 'Discovery' }[q.t.cat] || '';
-  $('#qCat').textContent = catName; $('#qCat').className = 'pill ' + q.t.cat;
+  theme(themeN++, QUIZ.seed + G.i * 31);
+  document.querySelectorAll('#segs i').forEach((s, j) => { s.className = j < G.i ? 'done' : ''; s.firstChild.style.width = ''; });
+  $('#qNum').textContent = `Song ${G.i + 1} of ${G.qs.length}`;
+  $('#qCat').textContent = CATNAME[q.t.cat] || ''; $('#qCat').className = 'tag ' + q.t.cat;
   $('#qText').textContent = PROMPT[q.type];
   $('#score').textContent = G.score;
-  $('#disc').className = 'disc'; $('#cover').src = '';
-  $('#revealBox').hidden = true; $('#tapPlay').hidden = true;
-  $('#timer').style.transform = 'scaleX(1)';
-  $('#live').textContent = 'Loading clip…';
-  $('#opts').innerHTML = q.choices.map((c, i) => `<button class="opt" data-i="${i}" disabled><kbd>${i + 1}</kbd><span>${esc(c)}</span></button>`).join('');
-  if (q.t.missing || !q.t.preview) return skip('This song is not available here, skipped.');
-  audio.src = q.t.preview;
+  $('#disc').className = 'disc'; $('#cover').removeAttribute('src');
+  $('#revealBox').hidden = true; $('#tapPlay').hidden = true; $('#replay').hidden = false;
+  $('#ptsNow').textContent = '+' + Math.round(1000 * mult()); $('#listenT').textContent = 'Loading…';
+  $('#opts').innerHTML = q.choices.map((c, i) => `<button class="opt" style="--i:${i}" data-i="${i}" disabled><kbd>${i + 1}</kbd><span>${esc(c)}</span></button>`).join('');
+  if (q.t.missing || !q.t.preview) return skip('Not available here, skipped.');
+  if (audio.src !== q.t.preview) audio.src = q.t.preview;
   const nx = G.qs[G.i + 1]; if (nx && nx.t.preview) { pre.src = nx.t.preview; pre.load(); }
-  const go = () => { audio.currentTime = q.offset; playClip(); };
+  const go = () => playClip();
   if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
   G.cur.failT = setTimeout(() => { if (!G.cur.start) $('#tapPlay').hidden = false; }, 5000);
 }
 function skip(msg) {
   G.res.push({ q: G.cur.q, pts: 0, ok: false, skipped: true, ms: 0 });
-  $('#live').textContent = msg;
-  $('#revealBox').hidden = false; $('#fb').textContent = 'Skipped'; $('#fb').className = 'feedback'; $('#revealText').textContent = '';
+  $('#listenT').textContent = msg; $('#ptsNow').textContent = '';
+  $('#revealBox').hidden = false; $('#fb').textContent = 'Skipped'; $('#revealText').textContent = '';
 }
 function playClip() {
   const c = G.cur;
   if (!c.answered) audio.currentTime = c.q.offset;
   audio.play().then(() => {
     $('#tapPlay').hidden = true;
-    $('#disc').classList.add('spin');
+    $('#disc').classList.add('playing');
     if (!c.start) { c.start = performance.now(); document.querySelectorAll('.opt').forEach(b => b.disabled = false); tick(); }
-  }).catch(() => { $('#tapPlay').hidden = false; $('#live').textContent = 'Your browser blocked autoplay.'; });
+  }).catch(() => { $('#tapPlay').hidden = false; $('#listenT').textContent = 'Your browser blocked autoplay.'; });
 }
-audio.addEventListener('error', () => { if (G && G.cur && !G.cur.start && !G.cur.answered && $('#game').hidden === false && audio.src) { clearTimeout(G.cur.failT); skip('The clip failed to load, skipped.'); } });
+audio.addEventListener('error', () => { if (G && G.cur && !G.cur.start && !G.cur.answered && !$('#game').hidden && audio.src) { clearTimeout(G.cur.failT); skip('The song failed to load, skipped.'); } });
+audio.addEventListener('pause', () => $('#disc').classList.remove('playing'));
 const basePts = el => Math.round(100 + 900 * Math.max(0, 1 - el / TIME_MS()));
-const mult = () => 1 + 0.1 * Math.min(G.streak, 5);
+const mult = () => 1 + 0.1 * Math.min(G?.streak || 0, 5);
 function tick() {
   const c = G.cur; if (c.answered) return;
-  const el = performance.now() - c.start;
-  $('#timer').style.transform = `scaleX(${Math.max(0, 1 - el / TIME_MS())})`;
-  $('#live').innerHTML = `Listening ${Math.floor(el / 1000)} s · answer now for <b>+${Math.round(basePts(el) * mult())}</b>` + (G.streak ? ` · streak ×${mult().toFixed(1)}` : '');
+  const el = performance.now() - c.start, f = Math.min(1, el / TIME_MS());
+  document.querySelectorAll('#segs i')[G.i].firstChild.style.width = (f * 100) + '%';
+  $('#ptsNow').textContent = '+' + Math.round(basePts(el) * mult());
+  $('#listenT').textContent = `listening ${Math.floor(el / 1000)} s` + (G.streak ? ` · streak ×${mult().toFixed(1)}` : '');
   if (el >= TIME_MS()) return answer(-1);
   c.raf = requestAnimationFrame(tick);
 }
@@ -559,49 +649,79 @@ function answer(i) {
   c.answered = true; cancelAnimationFrame(c.raf);
   const el = performance.now() - c.start, ok = i === c.q.answer;
   const pts = ok ? Math.round(basePts(el) * mult()) : 0;
-  G.streak = ok ? G.streak + 1 : 0; G.score += pts;
+  G.streak = ok ? G.streak + 1 : 0; G.best = Math.max(G.best, G.streak); G.score += pts;
   G.res.push({ q: c.q, pts, ok, ms: el });
-  document.querySelectorAll('.opt').forEach((b, j) => { b.disabled = true; if (j === c.q.answer) b.classList.add('good'); else if (j === i) b.classList.add('bad'); });
+  const btns = [...document.querySelectorAll('.opt')];
+  btns.forEach((b, j) => { b.disabled = true; b.classList.add(j === c.q.answer ? 'good' : j === i ? 'bad' : 'dim'); });
+  document.querySelectorAll('#segs i')[G.i].className = 'done';
   $('#score').textContent = G.score;
   const t = c.q.t;
-  $('#cover').src = t.cover; $('#disc').classList.add('reveal');
-  $('#fb').textContent = ok ? `+${pts} · ${(el / 1000).toFixed(1)} s` : (i < 0 ? "Time's up" : 'Nope');
-  $('#fb').className = 'feedback ' + (ok ? 'good' : 'bad');
-  $('#revealText').innerHTML = `<b>${esc(t.title)}</b> by ${esc(t.artist)}<br><span class="dim">from ${esc(t.album)}</span>`;
-  $('#revealBox').hidden = false; $('#live').textContent = 'Keep listening…';
-  audio.play().catch(() => {}); $('#disc').classList.add('spin');
-  $('#nextBtn').focus();
+  if (t.cover) $('#cover').src = t.cover;
+  $('#disc').classList.add('reveal');
+  $('#fb').textContent = ok ? `+${pts}` : (i < 0 ? "Time's up" : 'Nope');
+  $('#revealText').innerHTML = `<div class="rtitle">${esc(t.title)}</div><div>${esc(t.artist)} · <span class="soft">${esc(t.album)}</span></div><div class="small soft">${ok ? `${(el / 1000).toFixed(1)} s${G.streak > 1 ? ` · ${G.streak} in a row` : ''}` : ''}</div>`;
+  $('#revealBox').hidden = false; $('#replay').hidden = true;
+  $('#ptsNow').textContent = ''; $('#listenT').textContent = '';
+  if (ok) burst(btns[c.q.answer]);
+  audio.play().catch(() => {});
+  $('#nextBtn').focus({ preventScroll: true });
 }
+
+/* ---------- results: a little story ---------- */
+function countUp(el, to) {
+  if (reduced) { el.textContent = to; return; }
+  const t0 = performance.now(), d = 1400;
+  const step = now => { const f = Math.min(1, (now - t0) / d); el.textContent = Math.round(to * (1 - Math.pow(1 - f, 3))); if (f < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+let storyObs = null;
 function finish() {
   audio.pause();
-  const right = G.res.filter(r => r.ok).length, of = G.res.filter(r => !r.skipped).length;
-  const okT = G.res.filter(r => r.ok);
-  const avg = okT.length ? okT.reduce((s, r) => s + r.ms, 0) / okT.length / 1000 : 0;
-  $('#rTotal').textContent = G.score;
-  $('#rLine').textContent = `${right} of ${of} right` + (okT.length ? ` · average ${avg.toFixed(1)} s per correct answer` : '');
-  const best = ls.get('eq_best', {}), key = encodeQuiz(QUIZ).slice(0, 200);
-  const prevBest = best[key] || 0; if (G.score > prevBest) { best[key] = G.score; ls.set('eq_best', best); }
-  const rc = $('#rChal');
-  if (QUIZ.score) {
-    const who = QUIZ.name || 'Your friend';
-    rc.hidden = false;
-    rc.innerHTML = `<h2>${G.score > QUIZ.score ? 'You win!' : G.score === QUIZ.score ? 'A perfect tie.' : 'Not this time.'}</h2><p>${esc(who)} scored <b>${QUIZ.score}</b>, you scored <b>${G.score}</b>.</p>`;
-  } else if (prevBest) { rc.hidden = false; rc.innerHTML = `<p>Your best on this quiz: <b>${Math.max(prevBest, G.score)}</b></p>`; }
-  else rc.hidden = true;
+  theme(7, QUIZ.seed);
+  const res = G.res, played = res.filter(r => !r.skipped), right = played.filter(r => r.ok);
+  const fastest = right.slice().sort((a, b) => a.ms - b.ms)[0];
+  const best = ls.get('eq_best', {}), key = encodeQuiz(QUIZ).slice(0, 200), prevBest = best[key] || 0;
+  if (G.score > prevBest) { best[key] = G.score; ls.set('eq_best', best); }
   const myName = $('#sName').value.trim() || QUIZ.myName || '';
-  const url = location.origin + location.pathname + encodeQuiz({ ...QUIZ, name: myName }, { score: G.score, right, of });
-  $('#shareUrl').value = url;
-  $('#recap').innerHTML = G.res.map((r, i) => {
-    const t = r.q.t, q = encodeURIComponent(`${t.title} ${t.artist}`);
-    return `<li><img src="${esc(t.cover)}" alt=""><div><b>${esc(t.title || 'Unavailable')}</b> <span class="pill ${t.cat}">${{ k: 'Yours', a: 'Deep cut', d: 'Discovery' }[t.cat] || ''}</span><br><span class="dim small">${esc(t.artist)} · ${esc(t.album)}</span><br><span class="small"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Open in Spotify</a> · <a href="#" data-p="${i}">▶ preview</a></span></div><span class="pts ${r.pts ? '' : 'z'}">${r.skipped ? '—' : (r.pts ? '+' + r.pts : '0')}</span></li>`;
-  }).join('');
+  const url = location.origin + location.pathname + encodeQuiz({ ...QUIZ, name: myName }, { score: G.score, right: right.length, of: played.length });
+  const pal = (i, extra = '') => `style="--b:${THEMES[i].bg};--t:${THEMES[i].fg};${extra}"`;
+  const verdict = !played.length ? 'Nothing played' : right.length === played.length ? 'Flawless.' : right.length / played.length >= .7 ? 'Big ears.' : right.length / played.length >= .4 ? 'Not bad at all.' : 'Tough round.';
+  const cats = ['k', 'a', 'd'].map(c => { const p = played.filter(r => r.q.t.cat === c); return p.length ? { c, n: p.length, ok: p.filter(r => r.ok).length } : null; }).filter(Boolean);
+  const cards = [];
+  cards.push(`<div class="story" ${pal(0)}><div class="kicker">${esc(verdict)} You scored</div><div class="huge" data-count="${G.score}">0</div><div class="big">${right.length} of ${played.length} right</div><div class="deco"></div></div>`);
+  if (fastest) cards.push(`<div class="story" ${pal(1)}><div class="kicker">Your fastest ear</div>${fastest.q.t.cover ? `<img class="cov" src="${esc(fastest.q.t.cover)}" alt="">` : ''}<div class="big">${esc(fastest.q.t.title)}</div><div class="kicker">${esc(fastest.q.t.artist)} · in ${(fastest.ms / 1000).toFixed(1)} s</div></div>`);
+  if (G.best > 1) cards.push(`<div class="story" ${pal(4)}><div class="kicker">Longest streak</div><div class="huge">${G.best}</div><div class="big">in a row</div><div class="deco"></div></div>`);
+  if (cats.length) cards.push(`<div class="story" ${pal(2)}><div class="kicker">How well do you know…</div><div class="cats">${cats.map(x => `<div class="cat"><span>${CATNAME[x.c]}</span><div class="tr"><b data-w="${x.n ? x.ok / x.n * 100 : 0}"></b></div><span>${x.ok}/${x.n}</span></div>`).join('')}</div><div class="small">Yours: songs from your history · Deep cuts: more by artists you play · Discovery: artists related to yours</div></div>`);
+  if (QUIZ.score) {
+    const who = QUIZ.name || 'Your friend', win = G.score > QUIZ.score, tie = G.score === QUIZ.score;
+    cards.push(`<div class="story" ${pal(win ? 6 : 3)}><div class="kicker">${esc(who)} scored ${QUIZ.score}</div><div class="big">${win ? 'You win!' : tie ? 'Dead heat.' : `${esc(who)} wins this one.`}</div><div class="kicker">You: ${G.score}</div></div>`);
+  } else if (prevBest) cards.push(`<div class="story" ${pal(3)}><div class="kicker">Your best on this quiz</div><div class="huge">${Math.max(prevBest, G.score)}</div></div>`);
+  cards.push(`<div class="story" ${pal(5)}><div class="big">Think a friend can beat ${G.score}?</div><div class="kicker">Same songs, same questions, same starting points.</div><div class="row"><button id="shareBtn">Copy challenge link</button><button class="ghost" id="replayQuiz">Replay</button><button class="ghost" id="newQuiz">New quiz</button><button class="ghost" id="rHome">Home</button></div><input id="shareUrl" readonly aria-label="Challenge link" value="${esc(url)}"></div>`);
+  $('#stories').innerHTML = cards.join('');
+  $('#recap').innerHTML = res.map((r, i) => { const t = r.q.t, q = encodeURIComponent(`${t.title} ${t.artist}`);
+    return `<li><img src="${esc(t.cover)}" alt=""><div><b>${esc(t.title || 'Unavailable')}</b> <span class="tag ${t.cat}">${CATNAME[t.cat] || ''}</span><br><span class="small soft">${esc(t.artist)} · ${esc(t.album)}</span><br><span class="small"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Open in Spotify</a> · <a href="#" data-p="${i}">▶ Listen</a></span></div><span class="p ${r.pts ? '' : 'z'}">${r.skipped ? '–' : (r.pts ? '+' + r.pts : '0')}</span></li>`; }).join('');
   show('results');
+  storyObs?.disconnect();
+  storyObs = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting || e.target.classList.contains('in')) return;
+    e.target.classList.add('in');
+    e.target.querySelectorAll('[data-count]').forEach(n => countUp(n, +n.dataset.count));
+    e.target.querySelectorAll('[data-w]').forEach(b => b.style.width = b.dataset.w + '%');
+  }), { threshold: .35 });
+  document.querySelectorAll('.story').forEach(s => storyObs.observe(s));
+  $('#shareBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText(`I scored ${G.score} on Earworm. Beat me: ${url}`); toast('Challenge copied, send it to a friend'); }
+    catch { $('#shareUrl').select(); toast('Copy the link below'); }
+  };
+  $('#replayQuiz').onclick = () => startGame(QUIZ);
+  $('#newQuiz').onclick = () => (PROFILE ? (PROFILE.guest ? playGuest() : playMine(false)) : (ls.get('eq_tok', null) ? playMine(false) : playGuest()));
+  $('#rHome').onclick = goHome;
 }
 
 /* ---------- flows ---------- */
-function loadingError(e) { $('#loadErr').textContent = e.message || String(e); $('#loadBack').hidden = false; }
+function startLoading(title) { show('loading', 0); $('#loadTitle').textContent = title; $('#loadErr').hidden = true; $('#loadBack').hidden = true; $('#loadBar').style.width = '0'; }
+function loadingError(e) { $('#loadErr').textContent = e.message || String(e); $('#loadErr').hidden = false; $('#loadBack').hidden = false; }
 async function playMine(force) {
-  show('loading'); $('#loadTitle').textContent = 'Building your quiz…'; $('#loadErr').textContent = ''; $('#loadBack').hidden = true;
+  startLoading('Digging through your crates…');
   try {
     setLoad('Reading your Spotify history…', .02);
     PROFILE = await loadSpotifyProfile(force);
@@ -612,7 +732,7 @@ async function playMine(force) {
   } catch (e) { loadingError(e); }
 }
 async function playGuest() {
-  show('loading'); $('#loadTitle').textContent = 'Building your quiz…'; $('#loadErr').textContent = ''; $('#loadBack').hidden = true;
+  startLoading('Warming up the speakers…');
   try {
     let names = $('#artists').value.split(/[,\n]/).map(s => s.trim()).filter(Boolean);
     ls.set('eq_guest', $('#artists').value);
@@ -626,63 +746,62 @@ async function playGuest() {
 async function openShared(hash) {
   const q = decodeQuiz(hash);
   if (!q) return false;
-  show('loading'); $('#loadTitle').textContent = 'Loading a shared quiz…'; $('#loadErr').textContent = ''; $('#loadBack').hidden = true;
+  startLoading('Someone sent you a quiz…');
   try {
     QUIZ = await hydrate(q);
-    const ok = QUIZ.ans.filter(t => !t.missing && t.preview).length;
-    if (!ok) throw new Error('None of the songs in this link are available right now.');
-    $('#readyInfo').textContent = `${QUIZ.ans.length} songs · up to ${QUIZ.clip} s of listening · ${({ mix: 'mixed questions', title: 'name the song', artist: 'name the artist', album: 'name the album' })[QUIZ.types]}`;
-    if (QUIZ.score) { $('#chalBox').hidden = false; $('#chalText').textContent = `${QUIZ.name || 'A friend'} scored ${QUIZ.score}${QUIZ.right ? ' (' + QUIZ.right.replace('-', '/') + ')' : ''}. Beat it.`; }
-    else $('#chalBox').hidden = true;
-    show('ready');
+    if (!QUIZ.ans.some(t => !t.missing && t.preview)) throw new Error('None of the songs in this link are available right now.');
+    $('#readyInfo').textContent = `${QUIZ.ans.length} songs · ${QUIZ.diff} · up to ${QUIZ.clip} s each · ${({ mix: 'mixed questions', title: 'name the song', artist: 'name the artist', album: 'name the album' })[QUIZ.types]}`;
+    const ct = $('#chalText');
+    ct.hidden = !QUIZ.score;
+    if (QUIZ.score) ct.textContent = `${QUIZ.name || 'A friend'} scored ${QUIZ.score}${QUIZ.right ? ' (' + QUIZ.right.replace('-', '/') + ')' : ''}. Your turn.`;
+    show('ready', 3);
   } catch (e) { loadingError(e); }
   return true;
 }
+function goHome() { audio.pause(); history.replaceState(null, '', location.pathname); renderHome(); show('home', 7); }
 function renderHome() {
   const web = /^https?:$/.test(location.protocol) && location.origin !== 'null';
   $('#redir').textContent = web ? REDIRECT : '(open this page from a web address first)';
   $('#loginSp').disabled = !web;
-  if (!web && !$('#notWeb')) $('#spLogin').insertAdjacentHTML('afterbegin', '<p id="notWeb" class="err">Spotify login only works when this page is opened from a web address (for example GitHub Pages), not from a file preview. You can still play with artists below.</p>');
+  if (!web && !$('#notWeb')) $('#spLogin').insertAdjacentHTML('afterbegin', '<p id="notWeb" class="err">Spotify login only works when this page is opened from a web address, not from a file preview. You can still play with artists below.</p>');
   $('#cid').value = ls.get('eq_cid', '') || '490166e6389e40a18be162563e6ef6d4';
   const connected = !!ls.get('eq_tok', null);
   $('#spConnected').hidden = !connected; $('#spLogin').hidden = connected;
-  const p = ls.get('eq_profile', null);
-  $('#spWho').textContent = p?.name ? 'as ' + p.name : '';
-  $('#spStats').textContent = p ? `${p.known.length} songs and ${p.artists.length} artists from your history · updated ${new Date(p.at).toLocaleString()}` : 'Your history will load when you play.';
+  $('#playSp').hidden = !connected; $('#jump').hidden = connected;
+  const p = ls.get('eq_prof2', null);
+  $('#spWho').textContent = p?.name ? 'Connected as ' + p.name : 'Connected';
+  $('#spStats').textContent = p ? `${p.known.length} songs and ${p.artists.length} artists from your history · updated ${new Date(p.at).toLocaleString()}` : 'Your history loads when you play.';
+  document.querySelectorAll('.diff').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === diff));
 }
 
 /* ---------- events ---------- */
 $('#loginSp').onclick = spLogin;
-$('#logoutSp').onclick = () => { ls.del('eq_tok'); ls.del('eq_profile'); renderHome(); toast('Disconnected'); };
+$('#logoutSp').onclick = () => { ls.del('eq_tok'); ls.del('eq_prof2'); renderHome(); toast('Disconnected'); };
 $('#refreshSp').onclick = () => playMine(true);
-$('#playSp').onclick = () => playMine(false);
+$('#playSp').onclick = $('#playSp2').onclick = () => playMine(false);
 $('#playGuest').onclick = playGuest;
-$('#loadBack').onclick = () => { history.replaceState(null, '', location.pathname); show('home'); };
+$('#loadBack').onclick = goHome;
 $('#startBtn').onclick = () => startGame(QUIZ);
-$('#homeBtn').onclick = $('#rHome').onclick = () => { audio.pause(); history.replaceState(null, '', location.pathname); renderHome(); show('home'); };
+$('#homeBtn').onclick = goHome;
+$('#diffs').onclick = e => { const b = e.target.closest('.diff'); if (!b) return; diff = b.dataset.d; ls.set('eq_diff', diff); renderHome(); };
 $('#opts').onclick = e => { const b = e.target.closest('.opt'); if (b) answer(+b.dataset.i); };
 $('#replay').onclick = () => G?.cur && playClip();
 $('#tapPlay').onclick = () => G?.cur && playClip();
 $('#nextBtn').onclick = () => { audio.pause(); G.i++; nextQ(); };
-$('#replayQuiz').onclick = () => startGame(QUIZ);
-$('#newQuiz').onclick = () => (PROFILE ? (PROFILE.guest ? playGuest() : playMine(false)) : (ls.get('eq_tok', null) ? playMine(false) : playGuest()));
-$('#shareBtn').onclick = async () => {
-  const u = $('#shareUrl').value;
-  try { await navigator.clipboard.writeText(`I scored ${$('#rTotal').textContent} on Earworm. Beat me: ${u}`); toast('Challenge copied, send it to a friend'); }
-  catch { $('#shareUrl').select(); toast('Copy the link below'); }
-};
 $('#recap').onclick = e => { const a = e.target.closest('[data-p]'); if (!a) return; e.preventDefault(); const t = G.res[+a.dataset.p].q.t; if (audio.src === t.preview && !audio.paused) { audio.pause(); return; } audio.src = t.preview; audio.play().catch(() => {}); };
 document.addEventListener('keydown', e => {
   if ($('#game').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   if (e.key >= '1' && e.key <= '4') answer(+e.key - 1);
-  else if (e.key === ' ') { e.preventDefault(); G?.cur && playClip(); }
+  else if (e.key === ' ') { e.preventDefault(); if (!G?.cur?.answered) G?.cur && playClip(); }
   else if (e.key === 'Enter' && !$('#revealBox').hidden) { e.preventDefault(); $('#nextBtn').click(); }
 });
-['sRounds', 'sWin', 'sType', 'sMix', 'sName'].forEach(id => { const v = ls.get('eq_' + id, null); if (v != null) $('#' + id).value = v; $('#' + id).addEventListener('change', e => ls.set('eq_' + id, e.target.value)); });
+['sRounds', 'sWin', 'sType', 'sName'].forEach(id => { const v = ls.get('eq_' + id, null); if (v != null) $('#' + id).value = v; if (!$('#' + id).value && $('#' + id).tagName === 'SELECT') $('#' + id).selectedIndex = 1; $('#' + id).addEventListener('change', e => ls.set('eq_' + id, e.target.value)); });
 $('#artists').value = ls.get('eq_guest', '') || '';
 window.addEventListener('hashchange', () => { if (location.hash.startsWith('#w') && $('#game').hidden) openShared(location.hash); });
 
 (async () => {
+  const meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta);
+  theme(7, 7);
   renderHome();
   await spHandleRedirect();
   renderHome();
