@@ -120,13 +120,17 @@ ol{padding-left:20px;margin:6px 0}
 @keyframes spin{to{transform:rotate(360deg)}}
 .info{flex:1;display:flex;flex-direction:column;gap:4px}
 .qnum{font-weight:800;font-size:14px;opacity:.85}
-.q{font-size:clamp(22px,min(5.5vw,4.6vh),48px)}
-.live{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.live b{font-family:var(--disp);font-size:clamp(26px,4.4vh,44px)}
-.rev .fb{font-family:var(--disp);font-size:clamp(28px,5vh,52px);line-height:1;animation:cpop .5s cubic-bezier(.2,1.6,.4,1) both}
-.rev .rt{font-family:var(--disp);font-size:clamp(16px,2.6vh,24px);line-height:1.1;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.rev .ra{font-weight:600;font-size:14px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
-.gbtns{margin-top:6px}
+.q{font-size:clamp(22px,min(5.5vw,4.6vh),48px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot{display:grid}
+.slot>*{grid-area:1/1}
+.slot>.off{visibility:hidden}
+.live{display:flex;align-items:baseline;gap:10px;white-space:nowrap;overflow:hidden}
+.live b{font-family:var(--disp);font-size:clamp(26px,4.4vh,44px);font-variant-numeric:tabular-nums;flex:none}
+#listenT{overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.rev .fb{font-family:var(--disp);font-size:clamp(28px,5vh,52px);line-height:1;height:1em;white-space:nowrap;animation:cpop .5s cubic-bezier(.2,1.6,.4,1) both}
+.rev .rt{font-family:var(--disp);font-size:clamp(16px,2.6vh,24px);line-height:1.1;height:2.2em;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rev .ra{font-weight:600;font-size:14px;line-height:1.45;height:1.45em;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.gbtns{margin-top:6px;flex-wrap:nowrap;min-height:50px}
 .gbtns button{min-height:44px;padding:8px 18px;font-size:15px}
 #nextBtn{position:relative;overflow:hidden}
 #nextBtn .auto{position:absolute;left:0;bottom:0;height:5px;width:100%;background:currentColor;opacity:.55;transform-origin:left;transform:scaleX(0)}
@@ -272,8 +276,10 @@ ol{padding-left:20px;margin:6px 0}
     <div class="info">
       <div class="qnum" id="qNum"></div>
       <h2 class="q" id="qText"></h2>
-      <div class="live" id="liveBox"><b id="ptsNow"></b><span id="listenT" class="soft"></span></div>
-      <div class="rev" id="revealBox" hidden><div class="fb" id="fb"></div><div class="rt" id="rTitle"></div><div class="ra" id="rArtist"></div></div>
+      <div class="slot">
+        <div class="live" id="liveBox"><b id="ptsNow"></b><span id="listenT" class="soft"></span></div>
+        <div class="rev off" id="revealBox"><div class="fb" id="fb"></div><div class="rt" id="rTitle"></div><div class="ra" id="rArtist"></div></div>
+      </div>
       <div class="row gbtns">
         <button class="ghost" id="replay">↺ From the top</button>
         <button class="acc" id="tapPlay" hidden>▶ Tap to play</button>
@@ -698,7 +704,7 @@ function nextQ() {
   $('#qText').textContent = PROMPT[q.type];
   $('#score').textContent = G.score;
   $('#disc').className = 'disc'; $('#cover').removeAttribute('src');
-  $('#revealBox').hidden = true; $('#liveBox').hidden = false;
+  setRev(false);
   $('#tapPlay').hidden = true; $('#replay').hidden = false; $('#nextBtn').hidden = true;
   $('#ptsNow').textContent = '+' + Math.round(1000 * mult()); $('#listenT').textContent = 'Loading…';
   $('#opts').innerHTML = q.choices.map((c, i) => `<button class="opt" style="--i:${i}" data-i="${i}" disabled><kbd>${i + 1}</kbd><span>${esc(c)}</span></button>`).join('');
@@ -709,6 +715,7 @@ function nextQ() {
   if (audio.readyState >= 1) playClip(); else audio.addEventListener('loadedmetadata', playClip, { once: true });
   G.cur.failT = setTimeout(() => { if (!G.cur.start) $('#tapPlay').hidden = false; }, 5000);
 }
+function setRev(on) { $('#liveBox').classList.toggle('off', on); $('#revealBox').classList.toggle('off', !on); }
 function autoNext(ms) {
   const b = $('#nextBtn'); b.hidden = false; b.style.setProperty('--ms', ms + 'ms');
   b.classList.remove('run'); void b.offsetWidth; b.classList.add('run');
@@ -717,7 +724,7 @@ function autoNext(ms) {
 function goNext() { clearTimeout(G.autoT); if ($('#game').hidden) return; audio.pause(); G.i++; nextQ(); }
 function skip(msg) {
   G.res.push({ q: G.cur.q, pts: 0, ok: false, skipped: true, ms: 0 });
-  $('#liveBox').hidden = true; $('#revealBox').hidden = false; $('#replay').hidden = true;
+  setRev(true); $('#replay').hidden = true;
   $('#fb').textContent = 'Skipped'; $('#rTitle').textContent = msg; $('#rArtist').textContent = '';
   autoNext(2000);
 }
@@ -760,7 +767,7 @@ function answer(i) {
   const t = c.q.t;
   if (t.cover) $('#cover').src = t.cover;
   $('#disc').classList.add('reveal');
-  $('#liveBox').hidden = true; $('#revealBox').hidden = false; $('#replay').hidden = true; $('#tapPlay').hidden = true;
+  setRev(true); $('#replay').hidden = true; $('#tapPlay').hidden = true;
   $('#fb').textContent = ok ? `+${pts}` : (i < 0 ? "Time's up" : 'Nope');
   $('#rTitle').textContent = t.title;
   $('#rArtist').textContent = `${t.artist} · ${t.album}`;
